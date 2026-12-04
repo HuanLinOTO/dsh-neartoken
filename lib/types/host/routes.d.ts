@@ -12,7 +12,7 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { type NearTokenTopupInfo, type NearTokenTopupOrder } from './topup.ts';
-import type { NearTokenGuardState, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelMeta, NearTokenModelsState, NearTokenUsageRange, NearTokenUsageState } from '../protocol.ts';
+import type { NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardState, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelMeta, NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenUsageRange, NearTokenUsageState } from '../protocol.ts';
 import type { NearTokenAccount } from './account.ts';
 import type { JsonObject } from './new-api.ts';
 /** What the routes need from the plugin. */
@@ -53,6 +53,17 @@ export interface NearTokenRouteDeps {
      * @param patch - the fields to store.
      */
     saveLink: (patch: NearTokenLinkPatch) => Promise<void>;
+    /**
+     * The masking switch, its rule buckets, and what one conversation sent masked.
+     * @param sessionId - the conversation the page is showing, when it has one.
+     */
+    privacy: (sessionId: string | undefined) => NearTokenPrivacyState;
+    /**
+     * Persist the masking switch and the buckets it runs; an absent field keeps its
+     * stored value, so one switch never rewrites the word lists beside it.
+     * @param patch - the fields to store.
+     */
+    savePrivacy: (patch: NearTokenPrivacyPatch) => Promise<void>;
     /** The anti-degradation switch. */
     guard: () => NearTokenGuardState;
     /**
@@ -60,6 +71,21 @@ export interface NearTokenRouteDeps {
      * @param enabled - whether a Gemini-4 request body is rewritten in Chinese.
      */
     saveGuard: (enabled: boolean) => Promise<void>;
+    /**
+     * The group one conversation routes through, together with every group the
+     * model offers: the model menu draws its whole group level from this answer.
+     * @param session - the conversation the menu belongs to.
+     * @param model - the bare model name the level was read for.
+     */
+    group: (session: string, model: string) => Promise<NearTokenGroupState>;
+    /**
+     * Persist one conversation's group choice.
+     * @param patch - the conversation, the model, and the group to route through.
+     * @returns the refusal message, or nothing once the choice was stored.
+     */
+    saveGroup: (patch: NearTokenGroupPatch) => Promise<{
+        readonly message: string;
+    } | undefined>;
     /** The picture models beside the stored image-generation setting. */
     images: () => Promise<NearTokenImagesState>;
     /**

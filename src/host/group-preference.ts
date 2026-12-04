@@ -1,0 +1,196 @@
+/**
+ * The group each conversation routes through.
+ *
+ * The catalog advertises one row per model, so a model's groups are routing
+ * choices rather than part of its identity (see `adapter.ts`). Which group a
+ * conversation reaches is therefore a per-conversation fact, kept here: in
+ * memory for the request path and mirrored to one JSON file so a restart does
+ * not reset every conversation to the catalog's fallback.
+ *
+ * @module
+ */
+import { readFile, rename, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
+/** File under the profile home keeping the preferences across restarts. */
+const STORE_FILE = 'neartoken-groups.json'
+
+/** How many conversations keep a preference; the least recently chosen is dropped past it. */
+const MAX_SESSIONS = 50
+
+/** The stored format version; a file carrying another is ignored. */
+const STORE_VERSION = 1
+
+/** One conversation's stored choice. */
+interface StoredGroup {
+  /** The conversation the choice belongs to. */
+  readonly session: string
+  /** The group it routes through. */
+  readonly group: string
+  /** When the choice was last made, in epoch milliseconds: the eviction order. */
+  readonly at: number
+}
+
+/** What the store reads from its composition. */
+export interface NearTokenGroupPreferencesDeps {
+  /** The profile home the file lives in; undefined when the composition exposes none. */
+  home: () => string | undefined
+  /** Reports a failed read or write without failing the request that caused it. */
+  logger?: { warn?: (message: string, error?: unknown) => void }
+}
+
+/**
+ * Narrow one stored row, dropping anything a hand-edited file could break.
+ * @param value - one member of the `sessions` array.
+ * @returns the row, or undefined when it is not one.
+ */
+function asStoredGroup(value: unknown): StoredGroup | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const row = value as Record<string, unknown>
+  const { session, group, at } = row
+  if (typeof session !== 'string' || session === '') return undefined
+  if (typeof group !== 'string' || group === '') return undefined
+  return { session, group, at: typeof at === 'number' && Number.isFinite(at) ? at : 0 }
+}
+
+/**
+ * Read the rows out of a parsed store file.
+ * @param parsed - whatever `JSON.parse` produced.
+ * @returns the usable rows, in file order.
+ */
+function rowsOf(parsed: unknown): StoredGroup[] {
+  if (typeof parsed !== 'object' || parsed === null) return []
+  const record = parsed as Record<string, unknown>
+  if (record.version !== STORE_VERSION) return []
+  const sessions: unknown = record.sessions
+  if (!Array.isArray(sessions)) return []
+  return sessions.flatMap((entry) => {
+    const row = asStoredGroup(entry)
+    return row === undefined ? [] : [row]
+  })
+}
+
+/** The per-conversation group preferences the provider routes by. */
+export class NearTokenGroupPreferences {
+  /** The live choices, keyed by conversation id. */
+  private readonly entries = new Map<string, StoredGroup>()
+  /** In-flight first read; every caller waits on the same one. */
+  private loading: Promise<void> | undefined
+  /** Tail of the write queue, so two saves never interleave. */
+  private writing: Promise<void> = Promise.resolve()
+
+  /** @param deps - where the file lives and where failures are reported. */
+  constructor(private readonly deps: NearTokenGroupPreferencesDeps) {}
+
+  /**
+   * Read the stored file once. The request path waits on this before its first
+   * {@link peek}, so a restarted process answers with the choices it saved.
+   * @returns after the first read settled, whether or not it found a file.
+   */
+  async ensureLoaded(): Promise<void> {
+    this.loading ??= this.restore().finally(() => { this.loading = undefined })
+    return this.loading
+  }
+
+  /**
+   * The group one conversation routes through, as last chosen.
+   *
+   * Synchronous by design: the request path calls this once per generation and
+   * must not wait on the filesystem. Call {@link ensureLoaded} first.
+   * @param session - the conversation id, when the request carries one.
+   * @returns the chosen group, or undefined when this conversation chose none.
+   */
+  peek(session: string | undefined): string | undefined {
+    return session === undefined || session === '' ? undefined : this.entries.get(session)?.group
+  }
+
+  /**
+   * Record one conversation's choice and mirror the table to disk.
+   * @param session - the conversation the choice belongs to.
+   * @param group - the group to route through from now on.
+   * @returns after the write landed, or was found unnecessary.
+   */
+  async set(session: string, group: string): Promise<void> {
+    if (session === '' || group === '') return
+    await this.ensureLoaded()
+    this.entries.set(session, { session, group, at: Date.now() })
+    this.evict()
+    await this.persist()
+  }
+
+  /**
+   * Forget one conversation's choice, when the group it named is gone.
+   * @param session - the conversation to clear.
+   * @returns after the write landed, or was found unnecessary.
+   */
+  async clear(session: string): Promise<void> {
+    await this.ensureLoaded()
+    if (!this.entries.delete(session)) return
+    await this.persist()
+  }
+
+  /** Drop the least recently chosen rows past {@link MAX_SESSIONS}. */
+  private evict(): void {
+    const excess = this.entries.size - MAX_SESSIONS
+    if (excess <= 0) return
+    const oldest = [...this.entries.values()].sort((left, right) => left.at - right.at)
+    for (const stale of oldest.slice(0, excess)) this.entries.delete(stale.session)
+  }
+
+  /** Where the table lives, when the composition exposes a profile home. */
+  private path(): string | undefined {
+    const home = this.deps.home()
+    return typeof home === 'string' && home !== '' ? join(home, STORE_FILE) : undefined
+  }
+
+  /** Load the saved table, treating a missing or damaged file as empty. */
+  private async restore(): Promise<void> {
+    const path = this.path()
+    if (path === undefined) return
+    let raw: string
+    try {
+      raw = await readFile(path, 'utf8')
+    } catch (error) {
+      // No file yet is the normal state before a first choice.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        this.deps.logger?.warn?.('neartoken: could not read the stored group preferences', error)
+      }
+      return
+    }
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(raw)
+    } catch (_error) {
+      // A damaged table is dropped by the next save; routing falls back.
+      return
+    }
+    for (const row of rowsOf(parsed)) this.entries.set(row.session, row)
+    this.evict()
+  }
+
+  /**
+   * Mirror the live table to disk.
+   *
+   * Writes queue behind one another and each lands atomically: a reader (a
+   * restarted process) must never open a half-written file.
+   * @returns after this write landed, or was found unnecessary.
+   */
+  private persist(): Promise<void> {
+    const write = this.writing.then(async () => {
+      const path = this.path()
+      if (path === undefined) return
+      // The staging file sits beside the target, so the rename stays on one
+      // filesystem and replaces the old table in a single step.
+      const staging = `${path}.tmp`
+      const sessions = [...this.entries.values()].sort((left, right) => left.at - right.at)
+      try {
+        await writeFile(staging, JSON.stringify({ version: STORE_VERSION, sessions }), 'utf8')
+        await rename(staging, path)
+      } catch (error) {
+        this.deps.logger?.warn?.('neartoken: could not store the group preferences', error)
+      }
+    })
+    this.writing = write
+    return write
+  }
+}

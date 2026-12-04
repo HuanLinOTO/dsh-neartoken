@@ -402,16 +402,26 @@ const STATEFUL_TURN = [
 /**
  * The envelope one stateful stream finishes with.
  * @param pieces - the response body fragments.
+ * @param messages - the conversation the request sent, when the turn's
+ * recorded state depends on where that history starts.
  * @returns the envelope from the terminal chunk, if the turn stored one.
  */
-async function storedOf(pieces: readonly string[]): Promise<ReplayEnvelope | undefined> {
-  const finish = (await drain(parseSse(streamed(pieces), undefined, { stateful: true }))).at(-1)
+async function storedOf(
+  pieces: readonly string[], messages?: readonly RequestMessage[],
+): Promise<ReplayEnvelope | undefined> {
+  const finish = (await drain(parseSse(streamed(pieces), undefined, { stateful: true, messages }))).at(-1)
   return finish?.type === 'finish' ? finish.replayState : undefined
 }
 
 /** The envelope a stored turn is continued by. */
 const STORED: ReplayEnvelope = {
   response: { kind: 'neartoken-responses', version: 2, id: RESPONSE_ID },
+  blocks: [{ type: 'text' }],
+}
+
+/** The envelope of a turn whose chain began after a compaction. */
+const STORED_AFTER_CHECKPOINT: ReplayEnvelope = {
+  response: { kind: 'neartoken-responses', version: 2, id: RESPONSE_ID, checkpoint: 'cmp_1' },
   blocks: [{ type: 'text' }],
 }
 
@@ -544,6 +554,49 @@ describe('responses stateful replay', () => {
     }, 'gpt-5.5')
     expect(Object.hasOwn(body, 'previous_response_id')).toBe(false)
     expect(body.input).toHaveLength(6)
+  })
+
+  it('records the checkpoint a stored turn\'s chain ended at', async () => {
+    // The turn is the only place this boundary is known: the next request
+    // compares it against the checkpoint its own history ends at.
+    const history = [checkpoint(), createUserMessage({ content: [{ type: 'text', text: 'go' }], source: { kind: 'user' } })]
+    expect((await storedOf(STATEFUL_TURN, history))?.response).toEqual({
+      kind: 'neartoken-responses', version: 2, id: RESPONSE_ID, checkpoint: 'cmp_1',
+    })
+    // A history with no checkpoint records none, so an older turn stays
+    // continuable by the requests that never compacted.
+    expect((await storedOf(STATEFUL_TURN, []))?.response).toEqual({
+      kind: 'neartoken-responses', version: 2, id: RESPONSE_ID,
+    })
+  })
+
+  it('continues the turn the compaction itself produced', () => {
+    // The whole history goes out once, for the turn that opens the new chain;
+    // from then on the site's chain holds the compacted history and every
+    // following turn continues it instead of resending it.
+    const stored = continued({ provider: 'neartoken', model: 'gpt-5.5', replayState: STORED_AFTER_CHECKPOINT })
+    const body = serializeStatefulRequest({
+      ...stored,
+      messages: [checkpoint(), ...stored.messages],
+    }, 'gpt-5.5')
+    expect(body.previous_response_id).toBe(RESPONSE_ID)
+    expect(body.input).toEqual([
+      { type: 'function_call_output', call_id: 'call_1', output: 'ok' },
+      { role: 'user', content: 'and?' },
+    ])
+  })
+
+  it('starts a new chain when a later compaction replaces the one it recorded', () => {
+    const stored = continued({ provider: 'neartoken', model: 'gpt-5.5', replayState: STORED_AFTER_CHECKPOINT })
+    const later = createUserMessage({
+      content: [{ type: 'text', text: 'Turns 1-80, summarized.' }],
+      source: { kind: 'compact-checkpoint', compactionId: 'cmp_2' } as unknown as MessageSource,
+    })
+    const body = serializeStatefulRequest({
+      ...stored,
+      messages: [checkpoint(), ...stored.messages, later],
+    }, 'gpt-5.5')
+    expect(Object.hasOwn(body, 'previous_response_id')).toBe(false)
   })
 
   it('continues nothing another model or another provider stored', () => {

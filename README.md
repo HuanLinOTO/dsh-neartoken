@@ -14,7 +14,7 @@
 | 流向 | 路径 |
 |---|---|
 | **登录** | 设置页 → `POST /neartoken/authorize` → 站点 `POST /api/dsh/device/authorize` 拿到确认码 → 用户在自己浏览器里批准 → 插件按 `interval` 轮询 `POST /api/dsh/device/token`（`authorization_pending` / `slow_down` 退避 +2s / `access_denied` / `expired_token` / `granted`）→ 把站点铸造的 key 写进 credentials 的 `NEARTOKEN_API_KEY` |
-| **目录** | `GET /api/pricing`（TTL 缓存）→ 按 (分组, 模型) 展开成 `"<组>::<模型>"` → 可见性过滤 → `listModels` 交给 DSH |
+| **目录** | `GET /api/pricing`（TTL 缓存）→ 按 (分组, 模型) 展开 → 可见性过滤 → **按模型折叠成一行一个**（id 是裸模型名，分组不再是 id 的一部分）→ `listModels` 交给 DSH |
 | **出字** | `stream()` → 按模型选协议 → 站点 `/v1/messages`、`/v1beta/models/*:streamGenerateContent`、`/v1/responses`、`/v1/chat/completions`。`body.model` 是裸模型名，`x-neartoken-group` 头带分组的 `#<id>`，每个请求另带**会话亲和键**（`prompt_cache_key` / `metadata.user_id`，见已知限制） |
 | **画图** | 工具 `generate_image` → 站点 `/v1/images/generations`（声明了 `image-generation` 的模型）或 `/v1/chat/completions`（gemini 系）→ 取回 bytes → 存进 attachment → 结果里带图 |
 
@@ -62,9 +62,9 @@
 
 设置页**最顶端**（「NearToken」标题右侧）是**端点菜单**：三个按钮是站点根、长连接端点与「自定义」（`neartoken.cc` / `direct.neartoken.cc` / 自定义），选哪个模型接口就走哪个。前两个按钮写 `directLink`；点「自定义」会展开一行地址输入框（例如 `https://api.example.com`），保存后写 `customEndpoint`（开关 + 地址），填过的地址之后一直显示在那一行，改完再点「保存」即可。自定义端点优先于另外两个按钮：开关开着、地址非空时所有模型接口都走它。页面自己的 carrier 始终留在站点根，所以切端点不会让设置页失去连接；点击立刻移动高亮，写入被站点拒绝时回滚并给出原因（地址不是 http(s) 绝对地址、或地址为空却要打开开关，都会被 Host 拒掉）。
 
-模型选择器的根菜单里，「分组」下面一行是同一件事的**长连接端点**开关（两处写同一个 `directLink`）：打开后所有**模型接口**（`/v1/chat/completions`、`/v1/messages`、`/v1/responses`、`/v1/images/*`、Gemini 的 `/v1beta/*`）改走 `https://direct.neartoken.cc`，站点控制台的 `/api/*`（目录、用量、钱包、充值、设备授权）仍走 `baseURL`。开关写进插件配置的 `directLink`（volatile），点完立刻对下一次请求生效，不需要重启。它只出现在本插件自己的 provider 上。
+模型菜单的「分组」下面一行是**长连接端点**开关（两处写同一个 `directLink`）：打开后所有**模型接口**（`/v1/chat/completions`、`/v1/messages`、`/v1/responses`、`/v1/images/*`、Gemini 的 `/v1beta/*`）改走 `https://direct.neartoken.cc`，站点控制台的 `/api/*`（目录、用量、钱包、充值、设备授权）仍走 `baseURL`。开关写进插件配置的 `directLink`（volatile），点完立刻对下一次请求生效，不需要重启。它只出现在本插件自己的 provider 上。
 
-长连接开关下面一行是**使用自定义端点**开关（写 `customEndpoint.enabled`）：打开后模型接口改走设置页填的那个地址，覆盖长连接开关的选择；地址还没填时 Host 会拒绝打开并回一句「自定义端点地址还没填」，开关自己弹回去。地址只在设置页里编辑，模型选择器只负责开关。
+再下面一行是**使用自定义端点**开关（写 `customEndpoint.enabled`）：打开后模型接口改走设置页填的那个地址，覆盖长连接开关的选择；地址还没填时 Host 会拒绝打开并回一句「自定义端点地址还没填」，开关自己弹回去。地址只在设置页里编辑，模型菜单只负责开关。
 
 紧接着是**防降智**开关，只在当前模型属于 `gemini-4` 系列时出现。打开后，该模型每次请求体里 DSH 生成的 `@` 文件引用说明（`Tokens prefixed with @ are paths the user explicitly referenced. …` 那段英文）会被换成中文，system 提示、会话消息与工具描述里出现的都换；中文版保留全部规则和其中提到的 `read` 工具名。
 
@@ -111,8 +111,36 @@ https://<site>/dsh/device?user_code=K7QM-3XPD&aff=<code>
 - 已有进行中的授权时再点「连接」不会重启，沿用第一次的地址与其中的 `aff`。
 - 站点的 `/sign-in` 页本身没有注册入口：未登录用户从确认页被跳到这里后，只能登录或走第三方账号（首次登录会在站点上自动建号，`aff` 照样生效）；要密码注册就自己打开 `/sign-up?aff=<code>`（确认页已经把取值写进 localStorage，参数可省）。
 
-## 配置
+## dsh-go 原生界面
 
+dsh-go（Android 客户端）不跑插件的网页代码，只按 `package.json` 里的 `dshGo` 清单和宿主推来的 JSON 视图画原生界面。本插件带两个原生面板，都走和设置页**同一份**读写逻辑：
+
+| 面板 | 位置 | 做什么 |
+|---|---|---|
+| 账号 | 对话页输入框 ＋ 面板「额度」、输入框上方胶囊行的「插件」弹层 | 连接（设备授权，确认码 / 打开浏览器 / 复制链接 / 取消）、余额与已用、刷新、断开 |
+| 模型与分组 | ＋ 面板「模型」、输入框上方胶囊行的「插件」弹层 | 先选模型（名字按网页端渲染，如 `Claude Opus 5 C`），再在第二个选择框里选分组（只列当前模型拥有的分组，带 badge 与倍率），选中即切换当前对话的模型；「端点」页签是长连接 / 自定义端点 / 防降智三个开关 |
+
+模型选择器不需要任何额外适配：插件在引擎侧注册了 `neartoken` provider，dsh-go 的模型胶囊会直接列出这个渠道、每条 `模型 · 分组` 以及站点声明的推理档位。
+
+三条硬约束值得先知道：
+
+- **只有本机引擎有原生面板**。SSH 主机与中转主机没有 dsh-go 桥接，那里仍然是网页版（设置页与模型选择器的网页半侧照常工作）。
+- **视图不许等网络**。面板先画骨架，读到数据后再推一次；所以首开是「骨架 → 内容」两跳。
+- **白名单、图像生成、充值不在原生面板里**，仍然在网页版设置页：它们的控件形态（搜索 + 多选 + 每行覆盖编辑、模型 → 分组映射）超出声明式视图能画的范围。
+
+装进手机的 dsh-go 本机引擎（link 安装，之后改代码只要覆盖目录再重启引擎）：
+
+```sh
+dsh plugin --profile web add /root/.dsh/dsh-go/plugins/dsh-neartoken
+```
+
+自查（需要 dsh-go 源码）：
+
+```sh
+node /path/to/dsh-go/sdk/plugin-kit/bin/check.mjs . --load
+```
+
+## 配置
 | 字段 | 默认 | 说明 |
 |---|---|---|
 | `baseURL` | `https://neartoken.cc` | 站点根地址，不带尾斜杠 |
@@ -268,6 +296,30 @@ Gemini 系走原生 surface 而不是 openai 兼容层：同模型同提示词�
 
 还有一条时间线不在插件里：模型若用 `run_code` 这类 PTC 工具去调 `generate_image`，外层 `run_code` 的默认 120 秒会先到。当普通工具直接调则没有这层。
 
+## 隐私替换
+
+把请求里不该离开本机的内容换成占位符再发给站点，答案里的占位符在本机换回原值。默认关闭。
+
+| 规则桶 | 遮蔽什么 |
+| --- | --- |
+| 密钥 | 私钥块、`sk-` / `ghp_` / `AKIA` / `xox` / `AIza` 类凭据、JWT、`xxx_KEY=...` 赋值、连接串里的密码、`Bearer` 令牌 |
+| 个人信息 | 邮箱、手机号、银行卡号（Luhn 校验通过才认）、内网地址 |
+| 主目录用户名 | `C:\Users\<名>`、`/home/<名>`、`/Users/<名>` 里的用户名 |
+| 自己的词表 | 每行一个，出现在哪里都遮蔽 |
+
+放行白名单里的值原样发出。已经遮蔽过的值，之后即使没有规则能认出（例如模型在回复里复述了原文），也会再次遮蔽。
+
+占位符形如 `{{EMAIL_k3v9x2mq}}`，由值本身加一个派生密钥算出，密钥存在凭证服务里（`NEARTOKEN_PRIVACY_KEY`，首次使用时生成）。因此同一个值永远是同一个占位符 —— 会话逐轮重发时上游的 prompt 缓存仍然命中，`thinking` 块的回放签名也仍然匹配。凭证服务不可用时退化为进程内随机的密钥：遮蔽照常，但重启后旧会话里的占位符无法换回。
+
+系统提示里有一节讲清占位符的含义：它就是被替换掉的那个值，原样传递即等于传递原文，不要转义、拼接、解码，也不要当模板变量。少了这一节，模型会把它读成「需要自己构造的东西」—— 实测过它为此改成字符串拼接绕开，结果写进文件的是占位符文本本身。
+
+三个视角：
+
+- **站点**看到占位符。
+- **Agent**（工具调用、会话历史）看到原文，`read` / `write` / shell 都正常工作。还原作用在流式收尾的 `block-end` 上，而 harness 的组装器以该块为准，所以即使流中途被切开也不会漏。工具参数**不按文本替换**：参数文档先解析、在字符串值上还原、再序列化写回，带引号或换行的值不会把 JSON 弄坏（早期版本直接替换文本，模型写 `content: "{{KEY_x}}"` 就让整条调用以 `invalid arguments` 失败）；`code` 字段装的是 JS 源码，那里的值按字符串字面量转义写入。
+- **界面**把用户自己发出的文字里同一批内容画成胶囊：`类型 + 可辨识的前缀 + 六个点`，点眼睛展开原文、再点复制（只改绘制，不改消息、复制内容与模型输入）。类型有 `私钥` `密钥` `邮箱` `手机` `卡号` `内网` `路径` `词表`；只有凭据类保留前 8 个字符（`sk-proj-`、`AKIAIOSF` 这种用来认是哪把钥匙），地址、手机号、路径一律不露。
+
+不在这套范围内：图片生成提示词与联网搜索 query 不遮蔽（遮蔽会让它们失去意义），也不做本地 PII 模型与中文人名自动识别。
 ## 已知限制
 
 - 四套 wire（chat / anthropic / genai / responses）各自解析 SSE；**图片按各协议发送** —— chat 用 `image_url` part、anthropic 用 `source.base64`、genai 用 `inlineData`、responses 用 `input_image`。发送前先按 `imageMaxEdge` / `imageMaxBytes` 重编码（见「图片压缩」），所以线上字节与媒体类型未必等于附件里的原图。**工具结果里的图片也发**（`read_image` 的结果就是一段文本信封 + 一张图）：anthropic 把图塞回同一个 `tool_result` 的 content 块数组；genai 在同一 user turn 的 parts 里补 `inlineData`；chat 的 tool 消息只能放字符串、responses 的 `function_call_output` 同理，所以图跟在**整段连续工具结果之后**的一条 user 消息 / 条目里（并行调用时不会把 tool 消息切断）。字节由 `attachments.readImage` 在请求前内联；没有 attachments 服务或读不出来会**让请求失败**，不再静默降级成纯文本（曾经就是这样：贴的截图模型根本收不到）。会话里被 image-offload 标记的图片（`offloaded: true`）不发字节；插件也不替它生成占位文本，所以那一次图片对模型完全不可见。文件块（非图片附件）仍不发；`/model` 弹窗仍是内置平铺列表；箭头键盘导航未接。

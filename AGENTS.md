@@ -9,7 +9,7 @@
 | 半 | 入口 | 负责什么 |
 | --- | --- | --- |
 | host（Node） | `src/index.ts` 的 `apply()` | 注册 `neartoken` provider 路由、`/api/neartoken/*` 设置页接口、模型面工具（`generate_image`、`exa_search`、`exa_fetch`） |
-| client（浏览器） | `src/client/index.ts` | Settings → NearToken 页面、模型/分组座位、徽标 |
+| client（浏览器） | `src/client/index.ts` | Settings → NearToken 页面、模型菜单的「分组」行与分组面板（`conversation.input.model.options` / `.pane` 扩展槽，**不替换**原生模型座位） |
 
 打包：`tsdown` 产出 `lib/index.js` + `lib/client.js`；`cordis.patch.yml` 是 bundle patch，往 dshClient roster 插一行 `ui-neartoken-provider`。
 
@@ -43,3 +43,4 @@ bun run watch        # 只跑 tsdown watch
 - **计费不在插件里算**：`exa-search` / `exa-contents` 的单价是 `0.001 USD / unit`，一次调用多少 unit 由站点按请求体推导（`relay/helper/exa_request.go`）。插件只决定“打哪个端点、走哪个分组、结果截多长”。
 - **测试**：与被测文件同目录的 `*.spec.ts`，vitest；纯函数优先，`fetch` 由依赖注入（见 `exa-client.spec.ts`）。
 - 代码注释、JSDoc、提交信息用英文；面向用户的中文文案只出现在 client 页面。
+- **隐私规则表只有一份**：`src/privacy/rules.ts` 被 host（出站遮罩）与 client（显示遮罩）同时 import。不要在任何一边另写一套正则，否则会出现“发出去遮了、界面没打码”或反过来的错位。

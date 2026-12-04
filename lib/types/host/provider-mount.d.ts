@@ -10,6 +10,8 @@
  */
 import type { Context } from '@deepseek-ai/cordis';
 import type { NearTokenModelOverride } from './adapter.ts';
+import type { NearTokenGroupPreferences } from './group-preference.ts';
+import type { PrivacyService } from './privacy/service.ts';
 import type { ImageRequestPolicy, ImageSource } from './wire-images.ts';
 import type { NearTokenRoute } from './pricing.ts';
 /** External facts the route is built from. */
@@ -40,6 +42,10 @@ export interface NearTokenProviderDeps {
     imagePolicy: () => ImageRequestPolicy;
     /** Whether the anti-degradation switch is on; a Gemini-4 body is then rewritten in Chinese. */
     antiDegrade: () => boolean;
+    /** The privacy feature that masks a request body, when the composition mounts one. */
+    privacy: () => PrivacyService | undefined;
+    /** The group each conversation routes through, when the composition keeps them. */
+    groups?: () => NearTokenGroupPreferences | undefined;
 }
 /** The NearToken provider route, mounted at most once per process. */
 export declare class NearTokenProvider {

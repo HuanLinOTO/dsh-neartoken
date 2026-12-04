@@ -49,6 +49,7 @@ function adapterOver(routes: readonly NearTokenRoute[], enabled: readonly string
     attachments: () => undefined,
     imagePolicy: () => DEFAULT_IMAGE_REQUEST_POLICY,
     antiDegrade: () => false,
+    privacy: () => undefined,
   })
 }
 
@@ -91,12 +92,18 @@ describe('listModels', () => {
 
   it('advertises the whole catalog when no whitelist is stored', async () => {
     const models = await adapterOver(expandRoutes(parsePricing(catalog))).listModels('neartoken')
-    expect(models.map(model => model.id)).toEqual(['[低价] Grok::grok-4.6', 'default::grok-4.6', 'default::glm-5.3'])
+    // One row per model, not per (group, model): the groups are a routing
+    // choice the request path resolves per conversation, so a picker must not
+    // offer the same model several times.
+    expect(models.map(model => [model.id, model.name])).toEqual([
+      ['glm-5.3', 'GLM 5.3 @ NearToken'],
+      ['grok-4.6', 'Grok 4.6 @ NearToken'],
+    ])
   })
 
   it('keeps every group of a whitelisted model and drops the rest', async () => {
     const models = await adapterOver(expandRoutes(parsePricing(catalog)), ['grok-4.6']).listModels('neartoken')
-    expect(models.map(model => model.id)).toEqual(['[低价] Grok::grok-4.6', 'default::grok-4.6'])
+    expect(models.map(model => model.id)).toEqual(['grok-4.6'])
   })
 
   it('advertises nothing when the whitelist names only models the site no longer offers', async () => {
@@ -108,18 +115,19 @@ describe('listModels', () => {
     const models = await adapterOver(expandRoutes(parsePricing(catalog))).listModels('neartoken')
     // An image-capable model must say so, or the harness refuses read_image and
     // strips the picture before the request leaves.
-    expect(models.find(model => model.id === 'default::grok-4.6')?.inputModalities).toContain('image')
-    expect(models.find(model => model.id === 'default::glm-5.3')?.inputModalities).toContain('text')
+    expect(models.find(model => model.id === 'grok-4.6')?.inputModalities).toContain('image')
+    expect(models.find(model => model.id === 'glm-5.3')?.inputModalities).toContain('text')
   })
 
   it('resolves metadata only for a whitelisted model', async () => {
     const adapter = adapterOver(expandRoutes(parsePricing(catalog)), ['glm-5.3'])
-    expect(await adapter.resolveModel('neartoken', 'default::glm-5.3')).toMatchObject({
-      id: 'default::glm-5.3', name: 'glm-5.3 @ default',
+    expect(await adapter.resolveModel('neartoken', 'glm-5.3')).toMatchObject({
+      id: 'glm-5.3', name: 'glm-5.3',
     })
-    expect(await adapter.resolveModel('neartoken', 'default::grok-4.6')).toMatchObject({
-      id: 'default::grok-4.6', name: 'default::grok-4.6',
-    })
+    // The whitelist dropped this model, so no offering describes it and the
+    // answer carries the composition's fallback facts alone.
+    expect((await adapter.resolveModel('neartoken', 'grok-4.6')).description).toBeUndefined()
+    expect((await adapter.resolveModel('neartoken', 'glm-5.3')).description).toBeDefined()
   })
 })
 
@@ -140,6 +148,7 @@ describe('resolveModel capacity', () => {
     attachments: () => undefined,
     imagePolicy: () => DEFAULT_IMAGE_REQUEST_POLICY,
     antiDegrade: () => false,
+    privacy: () => undefined,
   })
 
   it('reports the capacity the site declared', async () => {
@@ -228,6 +237,7 @@ describe('stream', () => {
       attachments: () => undefined,
     imagePolicy: () => DEFAULT_IMAGE_REQUEST_POLICY,
     antiDegrade: () => false,
+    privacy: () => undefined,
     })
     await dispatch(adapter, '[低价] Grok::grok-4.6')
     expect((body as { model?: string }).model).toBe('grok-4.6')
@@ -278,6 +288,7 @@ describe('stream wire selection', () => {
       attachments: () => undefined,
     imagePolicy: () => DEFAULT_IMAGE_REQUEST_POLICY,
     antiDegrade: () => false,
+    privacy: () => undefined,
     })
     await dispatch(adapter, id)
     return one
@@ -345,6 +356,7 @@ describe('stream body encoding', () => {
       defaultContextWindow: () => 200_000, modelOverride: () => undefined,
       attachments: () => undefined, imagePolicy: () => DEFAULT_IMAGE_REQUEST_POLICY,
       antiDegrade: () => false,
+    privacy: () => undefined,
     })
     return { adapter, posted }
   }
@@ -430,6 +442,7 @@ describe('stream stateful responses', () => {
       defaultContextWindow: () => 200_000, modelOverride: () => undefined,
       attachments: () => undefined, imagePolicy: () => DEFAULT_IMAGE_REQUEST_POLICY,
       antiDegrade: () => false,
+    privacy: () => undefined,
     })
     let failure: unknown
     try {
@@ -523,6 +536,7 @@ describe('stream anti-degradation', () => {
       defaultContextWindow: () => 200_000, modelOverride: () => undefined,
       attachments: () => undefined, imagePolicy: () => DEFAULT_IMAGE_REQUEST_POLICY,
       antiDegrade: () => antiDegrade,
+    privacy: () => undefined,
     })
     const call = {
       model: id,

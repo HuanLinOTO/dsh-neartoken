@@ -11,7 +11,7 @@
  *
  * @module
  */
-import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
+import type { GenerateOptions, RequestMessage, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { clientHeaders } from '../client-identity.ts'
 import { parseSse as parseAnthropic, serializeRequest as serializeAnthropic } from './anthropic-wire.ts'
 import type { WireImages } from './wire-images.ts'
@@ -48,8 +48,16 @@ export interface Wire {
   headers(key: string, groupRef: string | undefined, sessionId: string | undefined): Record<string, string>
   /** The request body for one harness call, with the request's images inlined. */
   serialize(options: GenerateOptions, model: string, images: WireImages): Record<string, unknown>
-  /** Parse the streamed answer into harness chunks. */
-  parse(response: Response, signal: AbortSignal | undefined): AsyncGenerator<StreamChunk>
+  /**
+   * Parse the streamed answer into harness chunks.
+   * @param response - the streaming fetch response.
+   * @param signal - cancellation passthrough for the read loop.
+   * @param messages - the conversation the request sent, for a wire whose
+   * recorded state depends on where that history starts.
+   */
+  parse(
+    response: Response, signal: AbortSignal | undefined, messages?: readonly RequestMessage[],
+  ): AsyncGenerator<StreamChunk>
 }
 
 /**
@@ -128,7 +136,9 @@ const RESPONSES: Wire = {
     ...clientHeaders(sessionId),
   }),
   serialize: serializeResponses,
-  parse: parseResponses,
+  // The stateless path records no chain, so where the history starts says
+  // nothing about what it stores.
+  parse: (response, signal) => parseResponses(response, signal),
 }
 
 /**
@@ -143,7 +153,7 @@ const RESPONSES_STATEFUL: Wire = {
   url: RESPONSES.url,
   headers: RESPONSES.headers,
   serialize: serializeStatefulRequest,
-  parse: (response, signal) => parseResponses(response, signal, { stateful: true }),
+  parse: (response, signal, messages) => parseResponses(response, signal, { stateful: true, messages }),
 }
 
 /**

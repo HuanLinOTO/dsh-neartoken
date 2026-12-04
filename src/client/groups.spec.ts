@@ -37,8 +37,13 @@ describe('splitModelName', () => {
     expect(splitModelName('grok-4.6')).toEqual({ model: 'grok-4.6' })
   })
 
+  it('reads the current middle-dot label as well', () => {
+    expect(splitModelName('glm-5.3 · [低价][满血] 国模')).toEqual({ model: 'glm-5.3', group: '[低价][满血] 国模' })
+  })
+
   it('does not split when either side would be empty', () => {
     expect(splitModelName('glm-5.3 @ ')).toEqual({ model: 'glm-5.3 @ ' })
+    expect(splitModelName('glm-5.3 · ')).toEqual({ model: 'glm-5.3 · ' })
   })
 })
 

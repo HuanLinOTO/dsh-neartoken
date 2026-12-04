@@ -37,6 +37,10 @@ export declare const IMAGES_PATH = "/neartoken/images";
 export declare const LINK_PATH = "/neartoken/link";
 /** Read the anti-degradation switch; POST its new state. */
 export declare const GUARD_PATH = "/neartoken/guard";
+/** Read one conversation's group preference; POST a new one. */
+export declare const GROUP_PATH = "/neartoken/group";
+/** The masking switch, its rule buckets, and what this conversation sent masked. */
+export declare const PRIVACY_PATH = "/neartoken/privacy";
 /** Read the site's top-up offer; POST one order and open its checkout page. */
 export declare const TOPUP_PATH = "/neartoken/topup";
 /** One gateway method the site enabled. */
@@ -255,6 +259,8 @@ export interface NearTokenLinkState {
     readonly custom: boolean;
     /** The stored custom endpoint; empty until the reader fills one in. */
     readonly customBaseURL: string;
+    /** Whether the model seat's menu offers the custom-endpoint switch at all. */
+    readonly customSwitch: boolean;
 }
 /**
  * The `POST /neartoken/link` request body: any subset of the three facts the
@@ -268,6 +274,8 @@ export interface NearTokenLinkPatch {
     readonly custom?: boolean;
     /** The custom endpoint address; an empty string clears it. */
     readonly endpoint?: string;
+    /** Whether the model seat's menu should offer the custom-endpoint switch. */
+    readonly customSwitch?: boolean;
 }
 /**
  * Whether one address may be stored as the custom endpoint.
@@ -288,6 +296,64 @@ export interface NearTokenGuardState {
 export interface NearTokenGuardPatch {
     /** Whether the anti-degradation switch should be on. */
     readonly enabled: boolean;
+}
+/**
+ * The `GET /neartoken/group` answer: which group one conversation routes through.
+ *
+ * The catalog advertises one row per model, so the group a row reaches is no
+ * longer part of the model's identity. It is a per-conversation fact this
+ * answer states, together with every group the model offers and the one the
+ * catalog would pick on its own, so the menu draws its whole group level from
+ * one round trip.
+ */
+export interface NearTokenGroupState {
+    /** The conversation this answer describes. */
+    readonly session: string;
+    /** The bare model name the level was read for. */
+    readonly model: string;
+    /** The group this conversation routes through; the fallback when it never chose one. */
+    readonly group: string;
+    /** Whether that group is the conversation's own choice or the catalog's fallback. */
+    readonly chosen: boolean;
+    /** Every group offering this model, in catalog order. */
+    readonly groups: readonly string[];
+}
+/** The `POST /neartoken/group` request body. */
+export interface NearTokenGroupPatch {
+    /** The conversation the choice belongs to. */
+    readonly session: string;
+    /** The bare model name the choice was made for. */
+    readonly model: string;
+    /** The group to route through from now on. */
+    readonly group: string;
+}
+/** The `GET /neartoken/privacy` answer: the switch, the rule buckets, and the counts. */
+export interface NearTokenPrivacyState {
+    /** Whether a request body is masked before it leaves. */
+    readonly enabled: boolean;
+    /** Whether keys, tokens, passwords and private keys are masked. */
+    readonly secrets: boolean;
+    /** Whether emails, phone and card numbers, and private addresses are masked. */
+    readonly personal: boolean;
+    /** Whether the user name inside a home directory is masked. */
+    readonly paths: boolean;
+    /** The user's own words, masked wherever they appear. */
+    readonly words: readonly string[];
+    /** Values that go as written whichever rule finds them. */
+    readonly allow: readonly string[];
+    /** How many spans this conversation masked since the Host started. */
+    readonly total: number;
+    /** The same count per kind; kinds never masked are absent. */
+    readonly byKind: Readonly<Record<string, number>>;
+}
+/** The `POST /neartoken/privacy` request body; an absent field keeps its stored value. */
+export interface NearTokenPrivacyPatch {
+    readonly enabled?: boolean;
+    readonly secrets?: boolean;
+    readonly personal?: boolean;
+    readonly paths?: boolean;
+    readonly words?: readonly string[];
+    readonly allow?: readonly string[];
 }
 /**
  * Whether one model belongs to the family the anti-degradation switch serves.

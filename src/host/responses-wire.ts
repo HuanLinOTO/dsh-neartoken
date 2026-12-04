@@ -284,6 +284,27 @@ interface PreviousTurn {
 }
 
 /**
+ * The compaction checkpoint the history ends at, as the site's own id.
+ *
+ * A checkpoint replaces the span it summarized, so a turn recorded before one
+ * belongs to a chain that still holds everything the summary dropped. The id
+ * is what tells a turn from before a checkpoint apart from one after it.
+ * @param messages - the conversation to read, or the prefix of one.
+ * @returns the last checkpoint's id, the empty string for a checkpoint that
+ * carries none, or null when the history holds no checkpoint at all.
+ */
+function checkpointOf(messages: readonly RequestMessage[]): string | null {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const source = (messages[index] as { source?: { kind?: string; compactionId?: unknown } }).source
+    if (source?.kind !== COMPACT_CHECKPOINT_KIND) continue
+    // A checkpoint without an id still bounds the chain: it can never equal
+    // the id a recorded turn names, so the two are never confused.
+    return stringOf(source.compactionId) ?? ''
+  }
+  return null
+}
+
+/**
  * Find the response a stateful request continues.
  *
  * Only the latest assistant turn can be it: the request sends what came after
@@ -295,17 +316,6 @@ interface PreviousTurn {
  * to send the whole history.
  */
 function previousTurn(messages: readonly RequestMessage[], gate: ReplayGate): PreviousTurn | undefined {
-  // A compaction rewrites the history this request sends but not the chain the
-  // site already holds: the site still carries the turns the summary replaced,
-  // so naming a turn from before the checkpoint appends the compacted tail onto
-  // a history that never shrank. The reading that triggered the compaction then
-  // stays put, every following step compacts again, and none of them gains
-  // anything. Nothing on a stored turn records whether it predates the
-  // checkpoint, so the whole history goes out instead and the site opens a new
-  // chain — the same request the stateless path would have sent.
-  if (messages.some(message => (message as { source?: { kind?: string } }).source?.kind === COMPACT_CHECKPOINT_KIND)) {
-    return undefined
-  }
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index]
     if (message?.role !== 'assistant') continue
@@ -318,6 +328,16 @@ function previousTurn(messages: readonly RequestMessage[], gate: ReplayGate): Pr
     if (source.provider !== gate.provider || recorded !== gate.model) return undefined
     const response = asObject(asObject(source.replayState)?.response)
     if (response?.kind !== REPLAY_KIND || response.version !== STATEFUL_VERSION) return undefined
+    // A compaction rewrites the history this request sends but not the chain
+    // the site already holds: the site still carries the turns the summary
+    // replaced, so naming a turn from before the checkpoint appends the
+    // compacted tail onto a history that never shrank. The reading that
+    // triggered the compaction then stays put, every following step compacts
+    // again, and none of them gains anything. Each turn records the checkpoint
+    // its chain ended at, so a turn from after the checkpoint — the one the
+    // compaction itself produced, and every one since — continues normally,
+    // while the whole history goes out exactly once per compaction.
+    if ((stringOf(response.checkpoint) ?? null) !== checkpointOf(messages)) return undefined
     const id = stringOf(response.id)
     return id === undefined || id === '' ? undefined : { id, index }
   }
@@ -495,16 +515,21 @@ function replayOf(state: Assembly, item: ReasoningItem): ReplayEnvelope {
  * produced is on the site, and the id is the whole of what comes back.
  * @param state - the finished assembly state.
  * @param id - the upstream's id for the response it stored.
+ * @param checkpoint - the compaction checkpoint this turn's chain ended at,
+ * or null when the history held none.
  * @returns the versioned envelope.
  */
-function statefulReplayOf(state: Assembly, id: string): ReplayEnvelope {
+function statefulReplayOf(state: Assembly, id: string, checkpoint: string | null): ReplayEnvelope {
   const blocks = new Map<number, ReplayBlock>()
   if (state.text !== null) blocks.set(state.text.index, { type: 'text' })
   if (state.reasoning !== null) blocks.set(state.reasoning.index, { type: 'reasoning' })
   for (const block of state.toolBlocks.values()) blocks.set(block.index, { type: 'tool-call' })
   const entries = [...blocks.entries()].sort(([left], [right]) => left - right)
   return {
-    response: { kind: REPLAY_KIND, version: STATEFUL_VERSION, id },
+    // The checkpoint travels with the id because it is what decides whether
+    // this turn may be continued at all: a later request compares it against
+    // the checkpoint its own history ends at.
+    response: { kind: REPLAY_KIND, version: STATEFUL_VERSION, id, ...checkpoint === null ? {} : { checkpoint } },
     blocks: entries.map(([, block]) => block),
   }
 }
@@ -666,6 +691,12 @@ export interface ParseOptions {
    * replayed by its id, not by the reasoning ciphertext.
    */
   readonly stateful?: boolean
+  /**
+   * The conversation the request sent. A stored turn records the compaction
+   * checkpoint its chain ended at, which is read from this history — the
+   * request that produced the turn is the only place that boundary is known.
+   */
+  readonly messages?: readonly RequestMessage[]
 }
 
 /**
@@ -727,7 +758,9 @@ export async function* parseSse(
   // A turn the site stored needs no item: its id is enough to continue it, and
   // a stored turn without an id is one nothing can continue.
   const replay = options.stateful === true
-    ? state.responseId === null ? undefined : statefulReplayOf(state, state.responseId)
+    ? state.responseId === null
+      ? undefined
+      : statefulReplayOf(state, state.responseId, checkpointOf(options.messages ?? []))
     : state.reasoningItem === null ? undefined : replayOf(state, state.reasoningItem)
   yield replay === undefined ? { type: 'finish', reason } : { type: 'finish', reason, replayState: replay }
 }

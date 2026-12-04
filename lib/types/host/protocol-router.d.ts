@@ -11,7 +11,7 @@
  *
  * @module
  */
-import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm';
+import type { GenerateOptions, RequestMessage, StreamChunk } from '@deepseek-ai/dsh-llm';
 import type { WireImages } from './wire-images.ts';
 /** The four wires the gateway may be asked in. */
 export type WireProtocol = 'chat' | 'anthropic' | 'genai' | 'responses';
@@ -38,8 +38,14 @@ export interface Wire {
     headers(key: string, groupRef: string | undefined, sessionId: string | undefined): Record<string, string>;
     /** The request body for one harness call, with the request's images inlined. */
     serialize(options: GenerateOptions, model: string, images: WireImages): Record<string, unknown>;
-    /** Parse the streamed answer into harness chunks. */
-    parse(response: Response, signal: AbortSignal | undefined): AsyncGenerator<StreamChunk>;
+    /**
+     * Parse the streamed answer into harness chunks.
+     * @param response - the streaming fetch response.
+     * @param signal - cancellation passthrough for the read loop.
+     * @param messages - the conversation the request sent, for a wire whose
+     * recorded state depends on where that history starts.
+     */
+    parse(response: Response, signal: AbortSignal | undefined, messages?: readonly RequestMessage[]): AsyncGenerator<StreamChunk>;
 }
 /**
  * The stateless Responses wire: the whole history on every request.

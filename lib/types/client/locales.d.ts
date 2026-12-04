@@ -3,6 +3,8 @@
  * the two readings of the same control stay identical; only the group keys are
  * new.
  */
+/** Dictionary namespace owned by this plugin. */
+export declare const NS = "modelGroups";
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export declare const zh: {
     'provider.account': string;
@@ -16,7 +18,9 @@ export declare const zh: {
     'menu.group': string;
     'menu.effort': string;
     'link.label': string;
+    'link.origin': string;
     'link.failed': string;
+    'link.seatSwitch': string;
     'link.custom': string;
     'link.customPlaceholder': string;
     'link.customEmpty': string;
@@ -25,6 +29,34 @@ export declare const zh: {
     'custom.failed': string;
     'guard.label': string;
     'guard.failed': string;
+    'privacy.title': string;
+    'privacy.enabled': string;
+    'privacy.secrets': string;
+    'privacy.personal': string;
+    'privacy.paths': string;
+    'privacy.words': string;
+    'privacy.wordsPlaceholder': string;
+    'privacy.allow': string;
+    'privacy.allowPlaceholder': string;
+    'privacy.counts': string;
+    'privacy.on': string;
+    'privacy.off': string;
+    'privacy.kind.PRIVATE_KEY': string;
+    'privacy.kind.API_KEY': string;
+    'privacy.kind.EMAIL': string;
+    'privacy.kind.PHONE': string;
+    'privacy.kind.CARD': string;
+    'privacy.kind.IP': string;
+    'privacy.kind.PATH': string;
+    'privacy.kind.WORD': string;
+    'privacy.kind.other': string;
+    'privacy.reveal': string;
+    'privacy.copy': string;
+    'privacy.hide': string;
+    'privacy.saved': string;
+    'privacy.failed': string;
+    'team.label': string;
+    'team.failed': string;
     'effort.providerDefault': string;
     'status.loading': string;
     'error.action': string;
@@ -36,6 +68,8 @@ export declare const zh: {
     'search.empty': string;
     'empty.models': string;
     'empty.groups': string;
+    'group.loading': string;
+    'group.failed': string;
     'empty.efforts': string;
     'account.nav': string;
     'account.title': string;
@@ -165,7 +199,9 @@ export declare const en: {
     'menu.group': string;
     'menu.effort': string;
     'link.label': string;
+    'link.origin': string;
     'link.failed': string;
+    'link.seatSwitch': string;
     'link.custom': string;
     'link.customPlaceholder': string;
     'link.customEmpty': string;
@@ -174,6 +210,34 @@ export declare const en: {
     'custom.failed': string;
     'guard.label': string;
     'guard.failed': string;
+    'privacy.title': string;
+    'privacy.enabled': string;
+    'privacy.secrets': string;
+    'privacy.personal': string;
+    'privacy.paths': string;
+    'privacy.words': string;
+    'privacy.wordsPlaceholder': string;
+    'privacy.allow': string;
+    'privacy.allowPlaceholder': string;
+    'privacy.counts': string;
+    'privacy.on': string;
+    'privacy.off': string;
+    'privacy.kind.PRIVATE_KEY': string;
+    'privacy.kind.API_KEY': string;
+    'privacy.kind.EMAIL': string;
+    'privacy.kind.PHONE': string;
+    'privacy.kind.CARD': string;
+    'privacy.kind.IP': string;
+    'privacy.kind.PATH': string;
+    'privacy.kind.WORD': string;
+    'privacy.kind.other': string;
+    'privacy.reveal': string;
+    'privacy.copy': string;
+    'privacy.hide': string;
+    'privacy.saved': string;
+    'privacy.failed': string;
+    'team.label': string;
+    'team.failed': string;
     'effort.providerDefault': string;
     'status.loading': string;
     'error.action': string;
@@ -185,6 +249,8 @@ export declare const en: {
     'search.empty': string;
     'empty.models': string;
     'empty.groups': string;
+    'group.loading': string;
+    'group.failed': string;
     'empty.efforts': string;
     'account.nav': string;
     'account.title': string;

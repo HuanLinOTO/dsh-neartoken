@@ -39,6 +39,7 @@ function providerOver() {
     attachments: () => undefined,
     imagePolicy: () => DEFAULT_IMAGE_REQUEST_POLICY,
     antiDegrade: () => false,
+    privacy: () => undefined,
   })
   return { provider, replacements, counts: () => ({ registered, released }) }
 }

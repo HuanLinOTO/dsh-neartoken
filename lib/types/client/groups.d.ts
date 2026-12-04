@@ -33,7 +33,7 @@ export interface ParsedGroup {
 }
 /**
  * Split one catalog name into the model's own name and the optional group.
- * @param name - the catalog model name, e.g. `glm-5.3 @ [低价][满血] 国模`.
+ * @param name - the catalog model name, e.g. `glm-5.3 · [低价][满血] 国模`.
  * @returns the model name without the suffix, plus the group when present.
  */
 export declare function splitModelName(name: string): {

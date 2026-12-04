@@ -12,14 +12,16 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
-  AUTHORIZE_PATH, CANCEL_PATH, GUARD_PATH, IMAGES_PATH, LINK_PATH, LOGOUT_PATH, MODELS_PATH, OPEN_PATH, REFRESH_PATH,
-  STATUS_PATH, TOPUP_PATH, USAGE_PATH, isEndpointAddress, isUsageRange,
+  AUTHORIZE_PATH, CANCEL_PATH, GROUP_PATH, GUARD_PATH, IMAGES_PATH, LINK_PATH, LOGOUT_PATH, MODELS_PATH, OPEN_PATH,
+  PRIVACY_PATH,
+  REFRESH_PATH, STATUS_PATH, TOPUP_PATH, USAGE_PATH, isEndpointAddress, isUsageRange,
 } from '../protocol.ts'
 import { NearTokenTopupError, type NearTokenTopupInfo, type NearTokenTopupOrder } from './topup.ts'
 import { normalizeAffiliateCode } from '../affiliate.ts'
 import type {
-  NearTokenGuardState, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelMeta,
-  NearTokenModelsState, NearTokenUsageRange, NearTokenUsageState,
+  NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardState, NearTokenImagesState, NearTokenLinkPatch,
+  NearTokenLinkState, NearTokenModelMeta,
+  NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenUsageRange, NearTokenUsageState,
 } from '../protocol.ts'
 import type { NearTokenAccount } from './account.ts'
 import type { JsonObject } from './new-api.ts'
@@ -30,6 +32,12 @@ const MAX_BODY_BYTES = 8 * 1024
 
 /** A whitelist body names up to a few thousand models, so it gets its own bound. */
 const MAX_WHITELIST_BODY_BYTES = 64 * 1024
+
+/** A privacy body carries two short word lists, so it is bounded a little above them. */
+const MAX_PRIVACY_BODY_BYTES = 32 * 1024
+
+/** How many entries one masking word list may hold. */
+const MAX_PRIVACY_VALUES = 200
 
 /** What the routes need from the plugin. */
 export interface NearTokenRouteDeps {
@@ -69,6 +77,17 @@ export interface NearTokenRouteDeps {
    * @param patch - the fields to store.
    */
   saveLink: (patch: NearTokenLinkPatch) => Promise<void>
+  /**
+   * The masking switch, its rule buckets, and what one conversation sent masked.
+   * @param sessionId - the conversation the page is showing, when it has one.
+   */
+  privacy: (sessionId: string | undefined) => NearTokenPrivacyState
+  /**
+   * Persist the masking switch and the buckets it runs; an absent field keeps its
+   * stored value, so one switch never rewrites the word lists beside it.
+   * @param patch - the fields to store.
+   */
+  savePrivacy: (patch: NearTokenPrivacyPatch) => Promise<void>
   /** The anti-degradation switch. */
   guard: () => NearTokenGuardState
   /**
@@ -76,6 +95,19 @@ export interface NearTokenRouteDeps {
    * @param enabled - whether a Gemini-4 request body is rewritten in Chinese.
    */
   saveGuard: (enabled: boolean) => Promise<void>
+  /**
+   * The group one conversation routes through, together with every group the
+   * model offers: the model menu draws its whole group level from this answer.
+   * @param session - the conversation the menu belongs to.
+   * @param model - the bare model name the level was read for.
+   */
+  group: (session: string, model: string) => Promise<NearTokenGroupState>
+  /**
+   * Persist one conversation's group choice.
+   * @param patch - the conversation, the model, and the group to route through.
+   * @returns the refusal message, or nothing once the choice was stored.
+   */
+  saveGroup: (patch: NearTokenGroupPatch) => Promise<{ readonly message: string } | undefined>
   /** The picture models beside the stored image-generation setting. */
   images: () => Promise<NearTokenImagesState>
   /**
@@ -116,6 +148,19 @@ interface RouteConnection {
  * @param deps - the account and the disconnect callback.
  */
 export function registerNearTokenRoutes(ctx: Context, deps: NearTokenRouteDeps): void {
+  // 0.2.3-alpha.3 splits connection's credential check into the
+  // `connection.authentication` sub-service, and cordis resolves a member read
+  // against the inject declaration of the context that read the service. A
+  // Host carrying it therefore answers `admit` only when the caller reads
+  // through a context declaring that sub-service, so the fence is re-read
+  // through this scope once it appears and falls back with its scope; a Host
+  // without the sub-service keeps serving `admit` from the route scope.
+  let trust = ctx
+  ctx.inject(['connection.authentication'], (scope: Context) => {
+    trust = scope
+    scope.effect(() => () => { if (trust === scope) trust = ctx })
+  })
+
   /**
    * Mount one settings-page route, publishing a handler failure as JSON.
    *
@@ -130,6 +175,9 @@ export function registerNearTokenRoutes(ctx: Context, deps: NearTokenRouteDeps):
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact',
       path,
+      // 0.2.3 defaults a route to 'required', but the settings page is the only
+      // caller and a future default flip must not expose the account routes.
+      auth: 'required',
       handler: async (req, res) => {
         try {
           await handler(req, res)
@@ -144,7 +192,7 @@ export function registerNearTokenRoutes(ctx: Context, deps: NearTokenRouteDeps):
   }
 
   mount(STATUS_PATH, async (req, res) => {
-    if (rejected(ctx, req, res)) return
+    if (rejected(trust, req, res)) return
     if (req.method !== 'GET') {
       sendMethodNotAllowed(res, 'GET')
       return
@@ -155,7 +203,7 @@ export function registerNearTokenRoutes(ctx: Context, deps: NearTokenRouteDeps):
   // The page asking for the card's money facts to be re-read now. The answer is
   // the same state the status route serves, so one round trip updates the card.
   mount(REFRESH_PATH, async (req, res) => {
-    if (rejected(ctx, req, res)) return
+    if (rejected(trust, req, res)) return
     if (req.method !== 'POST') {
       sendMethodNotAllowed(res, 'POST')
       return
@@ -170,7 +218,7 @@ export function registerNearTokenRoutes(ctx: Context, deps: NearTokenRouteDeps):
   // with a reason the page prints — an empty chart would read as "no usage",
   // which is a different fact from "nothing to read".
   mount(USAGE_PATH, async (req, res) => {
-    if (rejected(ctx, req, res)) return
+    if (rejected(trust, req, res)) return
     if (req.method !== 'GET') {
       sendMethodNotAllowed(res, 'GET')
       return
@@ -188,7 +236,7 @@ export function registerNearTokenRoutes(ctx: Context, deps: NearTokenRouteDeps):
   // pages read off the confirmation address, not a credential, and never a
   // reason to refuse the start — a caller posting no body is authorized too.
   mount(AUTHORIZE_PATH, async (req, res) => {
-    if (rejected(ctx, req, res)) return
+    if (rejected(trust, req, res)) return
     if (req.method !== 'POST') {
       sendMethodNotAllowed(res, 'POST')
       return
@@ -208,7 +256,7 @@ export function registerNearTokenRoutes(ctx: Context, deps: NearTokenRouteDeps):
   // platform launcher instead. The address is the Host's own pending one — the
   // page cannot ask this route to open an arbitrary URL.
   mount(OPEN_PATH, async (req, res) => {
-    if (rejected(ctx, req, res)) return
+    if (rejected(trust, req, res)) return
     if (req.method !== 'POST') {
       sendMethodNotAllowed(res, 'POST')
       return
@@ -224,7 +272,7 @@ export function registerNearTokenRoutes(ctx: Context, deps: NearTokenRouteDeps):
   })
 
   mount(CANCEL_PATH, async (req, res) => {
-    if (rejected(ctx, req, res)) return
+    if (rejected(trust, req, res)) return
     if (req.method !== 'POST') {
       sendMethodNotAllowed(res, 'POST')
       return
@@ -234,7 +282,7 @@ export function registerNearTokenRoutes(ctx: Context, deps: NearTokenRouteDeps):
   })
 
   mount(LOGOUT_PATH, async (req, res) => {
-    if (rejected(ctx, req, res)) return
+    if (rejected(trust, req, res)) return
     if (req.method !== 'POST') {
       sendMethodNotAllowed(res, 'POST')
       return
@@ -247,7 +295,7 @@ export function registerNearTokenRoutes(ctx: Context, deps: NearTokenRouteDeps):
   // One path, two verbs: the page reads the catalog and the stored whitelist
   // together, and saves a new list back.
   mount(MODELS_PATH, async (req, res) => {
-    if (rejected(ctx, req, res)) return
+    if (rejected(trust, req, res)) return
     if (req.method === 'GET') {
       sendJson(res, 200, await deps.models())
       return
@@ -283,7 +331,7 @@ export function registerNearTokenRoutes(ctx: Context, deps: NearTokenRouteDeps):
   // The image-generation setting: which picture models the generate_image tool
   // may call, and the group each one bills to.
   mount(IMAGES_PATH, async (req, res) => {
-    if (rejected(ctx, req, res)) return
+    if (rejected(trust, req, res)) return
     if (req.method === 'GET') {
       sendJson(res, 200, await deps.images())
       return
@@ -302,12 +350,37 @@ export function registerNearTokenRoutes(ctx: Context, deps: NearTokenRouteDeps):
     sendJson(res, 200, { ok: true })
   })
 
+  // The masking switch: what a request carries instead of the private values in
+  // it, and what this conversation has sent masked so far. The counts are what
+  // makes the feature visible at all — a session that masked nothing and a
+  // session whose request never left have to look different.
+  mount(PRIVACY_PATH, async (req, res) => {
+    if (rejected(trust, req, res)) return
+    if (req.method === 'GET') {
+      sendJson(res, 200, deps.privacy(queryParam(req, 'session')))
+      return
+    }
+    if (req.method !== 'POST') {
+      sendMethodNotAllowed(res, 'GET, POST')
+      return
+    }
+    const body = await readJsonObject(req, res, MAX_PRIVACY_BODY_BYTES)
+    if (body === undefined) return
+    const patch = parsePrivacyPatch(body)
+    if (typeof patch === 'string') {
+      sendJson(res, 400, { code: 'bad-request', message: patch })
+      return
+    }
+    await deps.savePrivacy(patch)
+    sendJson(res, 200, { ok: true })
+  })
+
   // The origins the model picker and the settings page choose between: the
   // long-connection switch, and the custom address that overrides both. The
   // dashboard routes here never follow either — only the model-facing `/v1`
   // family does.
   mount(LINK_PATH, async (req, res) => {
-    if (rejected(ctx, req, res)) return
+    if (rejected(trust, req, res)) return
     if (req.method === 'GET') {
       sendJson(res, 200, deps.link())
       return
@@ -333,7 +406,7 @@ export function registerNearTokenRoutes(ctx: Context, deps: NearTokenRouteDeps):
   // selected: on means that model's request body carries the harness's
   // file-reference guidance in Chinese.
   mount(GUARD_PATH, async (req, res) => {
-    if (rejected(ctx, req, res)) return
+    if (rejected(trust, req, res)) return
     if (req.method === 'GET') {
       sendJson(res, 200, deps.guard())
       return
@@ -354,12 +427,51 @@ export function registerNearTokenRoutes(ctx: Context, deps: NearTokenRouteDeps):
     sendJson(res, 200, { ok: true })
   })
 
+  // The group one conversation routes through. A model's groups are routing
+  // choices, not identities: the catalog lists the model once, and this level
+  // says which offering that one row reaches. The GET carries every group the
+  // model offers, so the menu draws its whole level from one round trip.
+  mount(GROUP_PATH, async (req, res) => {
+    if (rejected(trust, req, res)) return
+    if (req.method === 'GET') {
+      const session = queryParam(req, 'session') ?? ''
+      const model = queryParam(req, 'model') ?? ''
+      if (session === '' || model === '') {
+        sendJson(res, 400, { code: 'bad-request', message: 'session 和 model 都必须给出' })
+        return
+      }
+      sendJson(res, 200, await deps.group(session, model))
+      return
+    }
+    if (req.method !== 'POST') {
+      sendMethodNotAllowed(res, 'GET, POST')
+      return
+    }
+    const body = await readJsonObject(req, res, MAX_BODY_BYTES)
+    if (body === undefined) return
+    const session = typeof body.session === 'string' ? body.session : ''
+    const model = typeof body.model === 'string' ? body.model : ''
+    const group = typeof body.group === 'string' ? body.group : ''
+    if (session === '' || model === '' || group === '') {
+      sendJson(res, 400, { code: 'bad-request', message: 'session、model 和 group 都必须是非空字符串' })
+      return
+    }
+    // A refused choice leaves the stored preference where it was; the menu puts
+    // its selection back and reports the message the mount answers.
+    const refusal = await deps.saveGroup({ session, model, group })
+    if (refusal !== undefined) {
+      sendJson(res, 409, { code: 'group-refused', message: refusal.message })
+      return
+    }
+    sendJson(res, 200, { ok: true })
+  })
+
   // Top-up: GET reads what the site sells, POST starts one order and hands the
   // checkout page to the platform launcher. The page never builds the gateway
   // form itself — the site does, on a signed link — so nothing here can be
   // pointed at a gateway the site did not sign for.
   mount(TOPUP_PATH, async (req, res) => {
-    if (rejected(ctx, req, res)) return
+    if (rejected(trust, req, res)) return
     if (req.method === 'GET') {
       try {
         sendJson(res, 200, await deps.topupInfo())
@@ -415,10 +527,13 @@ function refusalOf(error: unknown): { readonly code: string; readonly message: s
  * @returns the patch to store, or the refusal to answer.
  */
 function parseLinkPatch(body: JsonObject): NearTokenLinkPatch | string {
-  const { direct, custom, endpoint } = body
-  if (direct === undefined && custom === undefined && endpoint === undefined) return '请求里没有要保存的字段'
+  const { direct, custom, endpoint, customSwitch } = body
+  if (direct === undefined && custom === undefined && endpoint === undefined && customSwitch === undefined) {
+    return '请求里没有要保存的字段'
+  }
   if (direct !== undefined && typeof direct !== 'boolean') return 'direct 必须是布尔值'
   if (custom !== undefined && typeof custom !== 'boolean') return 'custom 必须是布尔值'
+  if (customSwitch !== undefined && typeof customSwitch !== 'boolean') return 'customSwitch 必须是布尔值'
   if (endpoint !== undefined) {
     if (typeof endpoint !== 'string') return 'endpoint 必须是字符串'
     if (!isEndpointAddress(endpoint)) return '自定义端点必须是 http(s) 地址'
@@ -427,6 +542,7 @@ function parseLinkPatch(body: JsonObject): NearTokenLinkPatch | string {
     ...typeof direct === 'boolean' ? { direct } : {},
     ...typeof custom === 'boolean' ? { custom } : {},
     ...typeof endpoint === 'string' ? { endpoint: endpoint.trim() } : {},
+    ...typeof customSwitch === 'boolean' ? { customSwitch } : {},
   }
 }
 
@@ -441,7 +557,10 @@ function jsonBody(req: IncomingMessage): boolean {
 
 /**
  * Answer an untrusted or unauthenticated request.
- * @param ctx - the plugin context, which may carry `connection`.
+ * @param ctx - the context the fence reads `connection` through. It must
+ *   declare `connection.authentication` when the Host provides that
+ *   sub-service, because cordis resolves `admit`'s own member read against
+ *   this context's inject declaration.
  * @param req - the request under test.
  * @param res - the response to refuse on.
  * @returns true when the request was refused and the response is complete.
@@ -599,4 +718,41 @@ function queryParam(req: IncomingMessage, name: string): string | undefined {
 /** One non-empty string member, or undefined. */
 function text(value: unknown): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined
+}
+
+/**
+ * Validate one privacy patch off the wire.
+ *
+ * A field the body leaves out stays absent, and the Host keeps its stored value:
+ * turning masking on must not clear the word lists that were already there.
+ * @param body - the decoded request body.
+ * @returns the accepted fields, or the reason the body cannot be stored.
+ */
+function parsePrivacyPatch(body: JsonObject): NearTokenPrivacyPatch | string {
+  const patch: {
+    enabled?: boolean
+    secrets?: boolean
+    personal?: boolean
+    paths?: boolean
+    words?: string[]
+    allow?: string[]
+  } = {}
+  for (const field of ['enabled', 'secrets', 'personal', 'paths'] as const) {
+    const value = body[field]
+    if (value === undefined) continue
+    if (typeof value !== 'boolean') return `${field} 必须是 true 或 false`
+    patch[field] = value
+  }
+  for (const field of ['words', 'allow'] as const) {
+    const value = body[field]
+    if (value === undefined) continue
+    if (!Array.isArray(value) || value.some(entry => typeof entry !== 'string')) {
+      return `${field} 必须是字符串数组`
+    }
+    patch[field] = (value as string[])
+      .map(entry => entry.trim())
+      .filter(entry => entry !== '')
+      .slice(0, MAX_PRIVACY_VALUES)
+  }
+  return patch
 }

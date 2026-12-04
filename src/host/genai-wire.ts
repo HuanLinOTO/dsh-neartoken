@@ -550,17 +550,17 @@ function* consume(payload: string, state: Assembly): Generator<StreamChunk> {
     // the empty name replays on every later turn, which the upstream answers
     // with 400 "...name is invalid" — so the answer is refused here instead.
     if (call.willContinue === true || asArray(call.partialArgs).length > 0) {
-      throw new LlmError(
-        'NearToken 的 Gemini 响应把一次工具调用拆成了多帧（functionCall.partialArgs / willContinue），这个形状没有实现合并，继续会把同一次调用的参数拆成多个工具调用。请重试当前消息。',
-        'PROVIDER_ERROR',
-      )
+      throw LlmError.fromFailure({
+        message: 'NearToken 的 Gemini 响应把一次工具调用拆成了多帧（functionCall.partialArgs / willContinue），这个形状没有实现合并，继续会把同一次调用的参数拆成多个工具调用。请重试当前消息。',
+        code: 'PROVIDER_ERROR',
+      })
     }
     const name = stringOf(call.name)
     if (!hasFunctionName(name)) {
-      throw new LlmError(
-        'NearToken 的 Gemini 响应含有缺少函数名的工具调用（functionCall.name 缺失、为空或不是字符串）。请重试当前消息。',
-        'PROVIDER_ERROR',
-      )
+      throw LlmError.fromFailure({
+        message: 'NearToken 的 Gemini 响应含有缺少函数名的工具调用（functionCall.name 缺失、为空或不是字符串）。请重试当前消息。',
+        code: 'PROVIDER_ERROR',
+      })
     }
     const slot = state.toolBlocks.length
     const id = stringOf(call.id) ?? `tool_${name}_${slot}`

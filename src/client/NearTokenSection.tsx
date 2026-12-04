@@ -7,15 +7,19 @@
  * offers the site's confirmation page, and re-reads the Host while the Host polls
  * — the key and the provider insertion both happen on the Host side of a grant.
  */
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import { IconChevronDownOutlineRegular, IconRefreshOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react'
+import {
+  Button, Checkbox, Input, SegmentedControl, Switch, Tag, Tooltip,
+  IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconCopyOutlineRegular, IconRefreshOutlineRegular,
+  IconRightUpOutlineRegular, IconSearchOutlineRegular, IconUserOutlineRegular,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { readAffiliateCode } from '../affiliate.ts'
 import { computeAmountError, USAGE_RANGES } from '../protocol.ts'
 import type {
   NearTokenImageModelEntry, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelEntry,
-  NearTokenModelMeta, NearTokenModelsState, NearTokenStatus, NearTokenTopupInfo, NearTokenUsageModel, NearTokenUsageRange,
-  NearTokenUsageState, NearTokenUsageWindow,
+  NearTokenModelMeta, NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenStatus,
+  NearTokenTopupInfo, NearTokenUsageModel, NearTokenUsageRange, NearTokenUsageState, NearTokenUsageWindow,
 } from '../protocol.ts'
 import { NearTokenTopupRefusal, type NearTokenApi } from './api.ts'
 import { parseGroupLabel } from './groups.ts'
@@ -217,6 +221,8 @@ export function NearTokenSection({ api, t }: NearTokenSectionProps) {
 
   const account = status?.account
   const pending = status?.pending
+  const avatarSource = account?.displayName || account?.username
+  const avatarInitial = avatarSource?.trim().slice(0, 1).toUpperCase()
   // The empty-voucher sentence owns the link position, so a language that puts
   // it elsewhere only edits its own dictionary entry.
   const [vouchersBefore = '', vouchersAfter = ''] = t('account.vouchersEmpty').split('{link}')
@@ -224,22 +230,19 @@ export function NearTokenSection({ api, t }: NearTokenSectionProps) {
   const pendingBlock = pending === undefined
     ? null
     : (
-      <div className={css.form}>
+      <div className={css.insetPanel}>
         <p className={css.hint}>{t('account.waiting')}</p>
         <div className={css.codeRow}>
           <span className={css.label}>{t('account.userCode')}</span>
           <code className={css.code}>{pending.userCode}</code>
         </div>
         <div className={css.actions}>
-          <button
-            type="button" className={`${css.button} ${css.buttonPrimary}`}
-            onClick={openAddress}
-          >
+          <Button variant="primary" size="sm" onClick={openAddress}>
             {t('account.openBrowser')}
-          </button>
-          <button type="button" className={css.button} disabled={busy} onClick={cancel}>
+          </Button>
+          <Button variant="outline" size="sm" disabled={busy} onClick={cancel}>
             {busy ? t('account.cancelling') : t('account.cancel')}
-          </button>
+          </Button>
         </div>
         {/* Some platforms (macOS among them) let the automatic
             browser launch do nothing, so the address is also handed
@@ -248,76 +251,103 @@ export function NearTokenSection({ api, t }: NearTokenSectionProps) {
           <span className={css.label}>{t('account.manualLink')}</span>
           <div className={css.linkLine}>
             <a
-              className={css.link} href={pending.verificationUriComplete}
-              target="_blank" rel="noopener noreferrer"
+              className={css.link}
+              href={pending.verificationUriComplete}
+              target="_blank"
+              rel="noopener noreferrer"
             >
               {pending.verificationUriComplete}
             </a>
-            <button type="button" className={css.button} onClick={copyAddress}>
+            <Button
+              variant="outline"
+              size="sm"
+              icon={copied ? <IconCheckOutlineRegular size={14} /> : <IconCopyOutlineRegular size={14} />}
+              onClick={copyAddress}
+            >
               {copied ? t('account.copied') : t('account.copyLink')}
-            </button>
+            </Button>
           </div>
         </div>
         <p className={css.hint}>{t('account.expiresIn', { minutes: String(minutes) })}</p>
       </div>
     )
+
   return (
     <div className={css.section}>
-      <div className={css.titleRow}>
-        <h2 className={css.title}>{t('account.title')}</h2>
-        <EndpointSwitch api={api} t={t} />
-      </div>
+      <h2 className={css.title}>{t('account.title')}</h2>
       {status === undefined
-        ? <p className={css.hint}>{t('account.loading')}</p>
+        ? (
+          <section className={css.card}>
+            <p className={css.hint}>{t('account.loading')}</p>
+          </section>
+        )
         : status.configured
           ? (
             <section className={css.card}>
-              <div className={css.cardHead}>
-                <span className={css.name}>{account?.displayName ?? 'NearToken'}</span>
-                {account === undefined ? null : <span className={css.handle}>@{account.username}</span>}
-                <span className={`${css.badge} ${css.badgeOn}`}>{t('account.connected')}</span>
-                <button
-                  type="button"
-                  className={`${css.button} ${css.buttonSmall}`}
+              <div className={css.identityRow}>
+                <span className={css.avatar} aria-hidden="true">
+                  {avatarInitial !== undefined && avatarInitial !== ''
+                    ? avatarInitial
+                    : <IconUserOutlineRegular size={16} />}
+                </span>
+                <div className={css.identityCopy}>
+                  <div className={css.identityHead}>
+                    <span className={css.accountName}>{account?.displayName ?? 'NearToken'}</span>
+                    <Tag tone="success">{t('account.connected')}</Tag>
+                  </div>
+                  {account === undefined ? null : <span className={css.handle}>@{account.username}</span>}
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className={css.signOutBtn}
                   disabled={busy}
                   onClick={signOut}
                 >
                   {busy ? t('account.signingOut') : t('account.signOut')}
-                </button>
+                </Button>
               </div>
-              <dl className={css.facts}>
-                <div className={css.fact}>
-                  <dt className={css.factLabel}>{t('account.group')}</dt>
-                  <dd className={css.factValue}>{account?.group ?? '—'}</dd>
-                </div>
-                <div className={css.fact}>
-                  <dt className={css.factLabel}>{t('account.balance')}</dt>
-                  <dd className={`${css.factValue} ${css.valueRow}`}>
+              <div className={css.divider} />
+              <dl className={css.heroMetrics}>
+                <div className={css.heroMetric}>
+                  <dt className={css.metricLabel}>{t('account.balance')}</dt>
+                  <dd className={`${css.metricValue} ${css.valueRow}`}>
                     <span>{account?.balance ?? '—'}</span>
-                    <button
-                      type="button"
-                      className={css.refresh}
-                      disabled={walletBusy}
-                      onClick={refreshWallet}
-                      title={walletBusy ? t('account.refreshing') : t('account.refresh')}
-                      aria-label={walletBusy ? t('account.refreshing') : t('account.refresh')}
-                    >
-                      <IconRefreshOutlineRegular size={13} />
-                    </button>
+                    <Tooltip label={walletBusy ? t('account.refreshing') : t('account.refresh')} side="top" portal>
+                      <button
+                        type="button"
+                        className={css.iconBtn}
+                        disabled={walletBusy}
+                        onClick={refreshWallet}
+                        aria-label={walletBusy ? t('account.refreshing') : t('account.refresh')}
+                      >
+                        <IconRefreshOutlineRegular
+                          size={14}
+                          className={walletBusy ? css.spin : undefined}
+                        />
+                      </button>
+                    </Tooltip>
                   </dd>
                 </div>
-                <div className={css.fact}>
-                  <dt className={css.factLabel}>{t('account.used')}</dt>
-                  <dd className={css.factValue}>{account?.used ?? '—'}</dd>
+                <div className={css.heroMetric}>
+                  <dt className={css.metricLabel}>{t('account.used')}</dt>
+                  <dd className={css.metricValue}>{account?.used ?? '—'}</dd>
                 </div>
-                <div className={css.fact}>
-                  <dt className={css.factLabel}>{t('account.token')}</dt>
-                  <dd className={css.factValue}>{status.tokenName}</dd>
+              </dl>
+              <div className={css.divider} />
+              <dl className={css.detailList}>
+                <div className={css.detailRow}>
+                  <dt className={css.detailLabel}>{t('account.group')}</dt>
+                  <dd className={css.detailValue}>{account?.group ?? '—'}</dd>
+                </div>
+                <div className={css.detailRow}>
+                  <dt className={css.detailLabel}>{t('account.token')}</dt>
+                  <dd className={css.detailValue}>{status.tokenName}</dd>
                 </div>
                 {account !== undefined && (account.vouchers?.length ?? 0) > 0
                   ? (
-                    <div className={`${css.fact} ${css.voucherFact}`}>
-                      <dt className={css.factLabel}>{t('account.vouchers')}</dt>
+                    <div className={`${css.detailRow} ${css.detailRowTop}`}>
+                      <dt className={css.detailLabel}>{t('account.vouchers')}</dt>
                       <dd className={css.voucherList}>
                         {account.vouchers?.map(voucher => (
                           <span key={`${voucher.groupId}:${voucher.group}`} className={css.voucherRow}>
@@ -330,12 +360,13 @@ export function NearTokenSection({ api, t }: NearTokenSectionProps) {
                   )
                   : account !== undefined
                     ? (
-                      <div className={`${css.fact} ${css.voucherFact}`}>
-                        <dt className={css.factLabel}>{t('account.vouchers')}</dt>
+                      <div className={`${css.detailRow} ${css.detailRowTop}`}>
+                        <dt className={css.detailLabel}>{t('account.vouchers')}</dt>
                         <dd className={css.voucherEmpty}>
                           {vouchersBefore}
-                          <a className={css.invite} href={`${status.baseURL}/wallet`} target="_blank" rel="noreferrer">
-                            {t('account.vouchersInvite')}
+                          <a className={css.inviteLink} href={`${status.baseURL}/wallet`} target="_blank" rel="noreferrer">
+                            <span>{t('account.vouchersInvite')}</span>
+                            <IconRightUpOutlineRegular size={12} />
                           </a>
                           {vouchersAfter}
                         </dd>
@@ -348,18 +379,23 @@ export function NearTokenSection({ api, t }: NearTokenSectionProps) {
           )
           : (
             <section className={css.card}>
-              <div className={css.cardHead}>
-                <span className={css.name}>{t('account.title')}</span>
-                <span className={css.badge}>{t('account.disconnected')}</span>
+              <div className={css.identityRow}>
+                <span className={css.avatar} aria-hidden="true">
+                  <IconUserOutlineRegular size={16} />
+                </span>
+                <div className={css.identityCopy}>
+                  <div className={css.identityHead}>
+                    <span className={css.accountName}>{t('account.title')}</span>
+                    <Tag tone="neutral">{t('account.disconnected')}</Tag>
+                  </div>
+                  <span className={css.handle}>{t('account.site')}：{status.baseURL}</span>
+                </div>
               </div>
-              <p className={css.hint}>{t('account.site')}：{status.baseURL}</p>
               {pendingBlock ?? (
                 <div className={css.actions}>
-                  <button
-                    type="button" className={`${css.button} ${css.buttonPrimary}`} disabled={busy} onClick={connect}
-                  >
+                  <Button variant="primary" disabled={busy} onClick={connect}>
                     {busy ? t('account.connecting') : t('account.connect')}
-                  </button>
+                  </Button>
                 </div>
               )}
             </section>
@@ -367,6 +403,8 @@ export function NearTokenSection({ api, t }: NearTokenSectionProps) {
       {error === undefined ? null : <p className={css.notice}>{error}</p>}
       {status?.error === undefined ? null : <p className={css.notice}>{t('account.failed', { message: status.error })}</p>}
       {status?.configured === true ? <NearTokenUsage api={api} t={t} /> : null}
+      <EndpointSettings api={api} t={t} />
+      <PrivacySettings api={api} t={t} />
       {status?.configured === true ? <ModelWhitelist api={api} t={t} /> : null}
       {status?.configured === true ? <ImageGeneration api={api} t={t} /> : null}
     </div>
@@ -382,9 +420,9 @@ export function NearTokenSection({ api, t }: NearTokenSectionProps) {
  * The stored side is a Host fact, so it is read once on mount rather than
  * derived from anything on screen.
  * @param props - the injected route carrier and translate.
- * @returns the origin switch, with the address row while a custom one is in use.
+ * @returns the endpoint settings card, or null when the host omits the route.
  */
-function EndpointSwitch({ api, t }: NearTokenSectionInjected) {
+function EndpointSettings({ api, t }: NearTokenSectionInjected) {
   const [link, setLink] = useState<NearTokenLinkState | undefined>(undefined)
   /** Whether a switch write is on the wire. */
   const [busy, setBusy] = useState(false)
@@ -404,7 +442,7 @@ function EndpointSwitch({ api, t }: NearTokenSectionInjected) {
       // row starts empty instead of holding undefined.
       setDraft(next.customBaseURL ?? '')
     }, () => {
-      // A route the Host does not serve leaves the menu out rather than
+      // A route the Host does not serve leaves the card out rather than
       // offering a switch whose every click would be refused.
     })
     return () => { live = false }
@@ -429,6 +467,7 @@ function EndpointSwitch({ api, t }: NearTokenSectionInjected) {
         ...patch.direct === undefined ? {} : { direct: patch.direct },
         ...patch.custom === undefined ? {} : { custom: patch.custom },
         ...patch.endpoint === undefined ? {} : { customBaseURL: patch.endpoint },
+        ...patch.customSwitch === undefined ? {} : { customSwitch: patch.customSwitch },
       })
       done?.()
     }, (failure: unknown) => {
@@ -456,37 +495,41 @@ function EndpointSwitch({ api, t }: NearTokenSectionInjected) {
     { key: 'direct', label: hostOf(link.directBaseURL), on: !custom && link.direct, patch: { direct: true, custom: false } },
     { key: 'custom', label: t('link.custom'), on: custom, patch: { custom: true } },
   ] satisfies { key: string; label: string; on: boolean; patch: NearTokenLinkPatch }[]
+
   return (
-    <>
-      <div className={css.segmented} role="group" aria-label={t('link.label')}>
-        {options.map(option => (
-          <button
-            key={option.key}
-            type="button"
-            className={option.on ? `${css.segment} ${css.segmentOn}` : css.segment}
-            aria-pressed={option.on}
-            disabled={busy}
-            onClick={() => {
-              if (option.key !== 'custom') {
-                setEditing(false)
-                setDraft(customAddress)
-                save(option.patch)
-                return
-              }
-              // A stored address switches straight on; without one the address
-              // row opens instead of storing a switch that points nowhere.
-              setEditing(true)
-              if (customAddress.trim() !== '') save(option.patch)
-            }}
-          >
-            {option.label}
-          </button>
-        ))}
+    <section className={css.card}>
+      <div className={css.settingRow}>
+        <span className={css.settingLabel}>{t('link.origin')}</span>
+        <div className={css.segmented} role="group" aria-label={t('link.label')}>
+          {options.map(option => (
+            <button
+              key={option.key}
+              type="button"
+              className={option.on ? `${css.segment} ${css.segmentOn}` : css.segment}
+              aria-pressed={option.on}
+              disabled={busy}
+              onClick={() => {
+                if (option.key !== 'custom') {
+                  setEditing(false)
+                  setDraft(customAddress)
+                  save(option.patch)
+                  return
+                }
+                // A stored address switches straight on; without one the address
+                // row opens instead of storing a switch that points nowhere.
+                setEditing(true)
+                if (customAddress.trim() !== '') save(option.patch)
+              }}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
       </div>
       {editing || custom
         ? (
           <div className={css.endpointRow}>
-            <input
+            <Input
               className={css.endpointInput}
               type="url"
               inputMode="url"
@@ -497,19 +540,29 @@ function EndpointSwitch({ api, t }: NearTokenSectionInjected) {
               onChange={(event) => { setDraft(event.target.value) }}
               onKeyDown={(event) => { if (event.key === 'Enter') submitCustom() }}
             />
-            <button
-              type="button"
-              className={`${css.button} ${css.buttonSmall}`}
+            <Button
+              variant="primary"
+              size="sm"
               disabled={busy}
               onClick={submitCustom}
             >
               {t('link.save')}
-            </button>
+            </Button>
           </div>
         )
         : null}
-      {error === undefined ? null : <span className={css.endpointError} role="status">{error}</span>}
-    </>
+      <div className={css.divider} />
+      <div className={css.settingRow}>
+        <span className={css.settingLabel}>{t('link.seatSwitch')}</span>
+        <Switch
+          checked={link.customSwitch ?? true}
+          disabled={busy}
+          label={t('link.seatSwitch')}
+          onChange={(next) => { save({ customSwitch: next }) }}
+        />
+      </div>
+      {error === undefined ? null : <p className={css.notice} role="status">{error}</p>}
+    </section>
   )
 }
 
@@ -538,6 +591,7 @@ function hostOf(url: string): string {
  * @returns the usage card.
  */
 function NearTokenUsage({ api, t }: NearTokenSectionInjected) {
+  const usageId = useId()
   const [range, setRange] = useState<NearTokenUsageRange>('day')
   const [state, setState] = useState<NearTokenUsageState | undefined>(undefined)
   /** Whether the window on screen is still on the wire. */
@@ -566,29 +620,31 @@ function NearTokenUsage({ api, t }: NearTokenSectionInjected) {
   const shown = state?.available === true ? state : undefined
   return (
     <section className={css.card}>
-      <div className={css.cardHead}>
-        <span className={css.name}>{t('usage.title')}</span>
-        <div className={css.segmented}>
-          {USAGE_RANGES.map(option => (
-            <button
-              key={option}
-              type="button"
-              className={range === option ? `${css.segment} ${css.segmentOn}` : css.segment}
-              aria-pressed={range === option}
-              onClick={() => { setRange(option) }}
-            >
-              {t(`usage.range.${option}`)}
-            </button>
-          ))}
-        </div>
+      <div className={css.cardHeadRow}>
+        <span className={css.cardTitle}>{t('usage.title')}</span>
+        <SegmentedControl
+          id={usageId}
+          label={t('usage.title')}
+          value={range}
+          options={USAGE_RANGES.map(option => ({ value: option, label: t(`usage.range.${option}`) }))}
+          onChange={setRange}
+          className={css.usageControl}
+        />
       </div>
-      {loading
-        ? <p className={css.hint}>{t('usage.loading')}</p>
-        : error !== undefined
-          ? <p className={css.notice}>{error}</p>
-          : state?.available === false
-            ? <p className={css.hint}>{t(state.reason === 'unsupported' ? 'usage.unsupported' : 'usage.unreachable')}</p>
-            : shown === undefined ? null : <UsageStack usage={shown} t={t} />}
+      <div
+        id={`${usageId}-${range}-panel`}
+        role="tabpanel"
+        aria-labelledby={`${usageId}-${range}`}
+        className={css.usageBody}
+      >
+        {loading
+          ? <p className={css.hint}>{t('usage.loading')}</p>
+          : error !== undefined
+            ? <p className={css.notice}>{error}</p>
+            : state?.available === false
+              ? <p className={css.hint}>{t(state.reason === 'unsupported' ? 'usage.unsupported' : 'usage.unreachable')}</p>
+              : shown === undefined ? null : <UsageStack usage={shown} t={t} />}
+      </div>
     </section>
   )
 }
@@ -648,19 +704,19 @@ function UsageStack({ usage, t }: { usage: NearTokenUsageWindow; t: NearTokenSec
   const labels = axisIndexes(usage.buckets.length, AXIS_LABELS[usage.range])
   return (
     <>
-      <dl className={css.facts}>
-        <div className={css.fact}>
-          <dt className={css.factLabel}>{t('usage.spent')}</dt>
-          <dd className={css.factValue}>
+      <dl className={css.heroMetrics}>
+        <div className={css.heroMetric}>
+          <dt className={css.metricLabel}>{t('usage.spent')}</dt>
+          <dd className={css.metricValue}>
             {spent}
             {usage.balance === '' ? null : (
               <span className={css.tally}>{t('usage.balance', { balance: usage.balance })}</span>
             )}
           </dd>
         </div>
-        <div className={css.fact}>
-          <dt className={css.factLabel}>{t('usage.tokens')}</dt>
-          <dd className={css.factValue}>{formatTokens(usage.tokens)}</dd>
+        <div className={css.heroMetric}>
+          <dt className={css.metricLabel}>{t('usage.tokens')}</dt>
+          <dd className={css.metricValue}>{formatTokens(usage.tokens)}</dd>
         </div>
       </dl>
       <div className={css.plotPanel}>
@@ -750,15 +806,15 @@ function UsageStack({ usage, t }: { usage: NearTokenUsageWindow; t: NearTokenSec
             })}
           </div>
         </div>
-        <div className={css.legend}>
-          {series.map((entry, index) => (
-            <span key={String(index)} className={css.legendItem}>
-              <span className={`${css.swatch} ${SERIES_TONES[index]}`} aria-hidden="true" />
-              <span className={css.legendName}>{entry.model}</span>
-              <span className={css.legendCost}>{`${usage.currency}${entry.cost.toFixed(2)}`}</span>
-            </span>
-          ))}
-        </div>
+      </div>
+      <div className={css.legend}>
+        {series.map((entry, index) => (
+          <span key={String(index)} className={css.legendItem}>
+            <span className={`${css.swatch} ${SERIES_TONES[index]}`} aria-hidden="true" />
+            <span className={css.legendName}>{entry.model}</span>
+            <span className={css.legendCost}>{`${usage.currency}${entry.cost.toFixed(2)}`}</span>
+          </span>
+        ))}
       </div>
     </>
   )
@@ -1158,7 +1214,7 @@ function ModelWhitelist({ api, t }: NearTokenSectionInjected) {
         aria-label={t(open ? 'card.collapse' : 'card.expand')}
         onClick={() => { setOpen((current) => !current) }}
       >
-        <span className={css.name}>{t('whitelist.title')}</span>
+        <span className={css.cardTitle}>{t('whitelist.title')}</span>
         <span className={css.count}>
           <span className={css.countTotal}>{t('whitelist.count', { total: String(models.length) })}</span>
           <span className={css.countDot} aria-hidden="true" />
@@ -1169,186 +1225,347 @@ function ModelWhitelist({ api, t }: NearTokenSectionInjected) {
           size={14}
         />
       </button>
-      {!open ? null : <>
-      <p className={css.intro}>{t('whitelist.intro')}</p>
-      {state === undefined
-        ? (error === undefined ? <p className={css.hint}>{t('whitelist.loading')}</p> : null)
-        : (
-          <div className={css.form}>
-            <input
-              className={css.search}
-              type="search"
-              value={query}
-              placeholder={t('whitelist.search')}
-              aria-label={t('whitelist.search')}
-              onChange={(event) => { setQuery(event.target.value) }}
-            />
-            <div className={css.toolbar}>
-              <button type="button" className={css.button} disabled={saving || visible.length === 0} onClick={checkVisible}>
-                {t('whitelist.selectAll')}
-              </button>
-              <button type="button" className={css.button} disabled={saving || visible.length === 0} onClick={uncheckVisible}>
-                {t('whitelist.clear')}
-              </button>
-              <button type="button" className={css.button} disabled={saving} onClick={showEverything}>
-                {t('whitelist.reset')}
-              </button>
-              <span className={css.autosave} aria-live="polite">
-                {saving ? t('whitelist.saving') : saved ? t('whitelist.autoSaved') : ''}
-              </span>
-            </div>
-            {models.length === 0
-              ? <p className={css.hint}>{t('whitelist.empty')}</p>
-              : (
-                <div className={css.list} onScroll={() => { setTip(undefined) }}>
-                  {visible.length === 0
-                    ? <p className={css.hint}>{t('whitelist.noMatch')}</p>
-                    : visible.map(entry => (
-                      <Fragment key={entry.model}>
-                        <label
-                          className={css.row}
-                          onMouseEnter={(event) => { showTip(entry, event.currentTarget) }}
-                          onMouseLeave={() => { setTip(undefined) }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={selected.has(entry.model)}
-                            onChange={() => { toggle(entry.model) }}
-                          />
-                          <span className={css.rowName}>{entry.model}</span>
-                          <span className={css.rowMeta}>
-                            {entry.groups.length === 0 ? null : (
-                              <span>{t('whitelist.groupsCount', { count: String(entry.groups.length) })}</span>
-                            )}
-                            {entry.minRatio === undefined ? null : (
-                              <>
-                                <span className={css.rowRatio}>{t('whitelist.minRatio')}</span>
-                                <RatioChip ratio={String(entry.minRatio) + 'x'} />
-                              </>
-                            )}
-                          </span>
-                          <button
-                            type="button"
-                            className={meta[entry.model] === undefined ? css.metaBtn : css.metaBtn + ' ' + css.metaBtnOn}
-                            onClick={() => {
-                              if (editing === entry.model) setEditing(undefined)
-                              else openEditor(entry)
-                            }}
-                          >
-                            {meta[entry.model] === undefined ? t('meta.edit') : t('meta.overridden')}
-                          </button>
-                        </label>
-                        {editing !== entry.model ? null : (
-                          <div className={css.metaEditor}>
-                            <div className={css.metaHead}>
-                              <span className={css.metaTitle}>{t('meta.editorTitle')}</span>
-                              <span className={css.metaIntro}>{t('meta.editorIntro')}</span>
-                            </div>
-                            <label className={css.metaField}>
-                              <span className={css.metaLabel}>{t('meta.contextWindow')}</span>
-                              <input
-                                className={css.metaInput}
-                                type="number"
-                                min={1}
-                                step={1}
-                                value={draft.contextWindow}
-                                placeholder={entry.contextWindow === undefined ? t('meta.undeclared') : String(entry.contextWindow)}
-                                onChange={(event) => { setDraft((current) => ({ ...current, contextWindow: event.target.value })) }}
+      {!open ? null : (
+        <div className={css.cardBody}>
+          <p className={css.intro}>{t('whitelist.intro')}</p>
+          {state === undefined
+            ? (error === undefined ? <p className={css.hint}>{t('whitelist.loading')}</p> : null)
+            : (
+              <div className={css.form}>
+                <Input
+                  icon={<IconSearchOutlineRegular size={14} />}
+                  className={css.searchInput}
+                  type="search"
+                  value={query}
+                  placeholder={t('whitelist.search')}
+                  aria-label={t('whitelist.search')}
+                  onChange={(event) => { setQuery(event.target.value) }}
+                />
+                <div className={css.toolbar}>
+                  <Button variant="outline" size="sm" disabled={saving || visible.length === 0} onClick={checkVisible}>
+                    {t('whitelist.selectAll')}
+                  </Button>
+                  <Button variant="outline" size="sm" disabled={saving || visible.length === 0} onClick={uncheckVisible}>
+                    {t('whitelist.clear')}
+                  </Button>
+                  <Button variant="outline" size="sm" disabled={saving} onClick={showEverything}>
+                    {t('whitelist.reset')}
+                  </Button>
+                  <span className={saved && !saving ? css.savedText : css.autosave} aria-live="polite">
+                    {saving ? t('whitelist.saving') : saved ? t('whitelist.autoSaved') : ''}
+                  </span>
+                </div>
+                {models.length === 0
+                  ? <p className={css.hint}>{t('whitelist.empty')}</p>
+                  : (
+                    <div className={css.list} onScroll={() => { setTip(undefined) }}>
+                      {visible.length === 0
+                        ? <p className={css.hint}>{t('whitelist.noMatch')}</p>
+                        : visible.map(entry => (
+                          <Fragment key={entry.model}>
+                            <div
+                              className={css.modelRow}
+                              onMouseEnter={(event) => { showTip(entry, event.currentTarget) }}
+                              onMouseLeave={() => { setTip(undefined) }}
+                            >
+                              <Checkbox
+                                className={css.rowCheck}
+                                label={entry.model}
+                                checked={selected.has(entry.model)}
+                                onChange={() => { toggle(entry.model) }}
                               />
-                              <span className={css.metaHint}>
-                                {entry.contextWindow === undefined ? t('meta.undeclared') : t('meta.declaredContext', { value: String(entry.contextWindow) })}
+                              <span className={css.rowMeta}>
+                                {entry.groups.length === 0 ? null : (
+                                  <span>{t('whitelist.groupsCount', { count: String(entry.groups.length) })}</span>
+                                )}
+                                {entry.minRatio === undefined ? null : (
+                                  <>
+                                    <span className={css.rowRatio}>{t('whitelist.minRatio')}</span>
+                                    <RatioChip ratio={String(entry.minRatio) + 'x'} />
+                                  </>
+                                )}
                               </span>
-                            </label>
-                            <label className={css.metaField}>
-                              <span className={css.metaLabel}>{t('meta.maxTokens')}</span>
-                              <input
-                                className={css.metaInput}
-                                type="number"
-                                min={1}
-                                step={1}
-                                value={draft.maxTokens}
-                                placeholder={entry.maxTokens === undefined ? t('meta.undeclared') : String(entry.maxTokens)}
-                                onChange={(event) => { setDraft((current) => ({ ...current, maxTokens: event.target.value })) }}
-                              />
-                              <span className={css.metaHint}>
-                                {entry.maxTokens === undefined ? t('meta.undeclared') : t('meta.declaredMaxTokens', { value: String(entry.maxTokens) })}
-                              </span>
-                            </label>
-                            <div className={css.metaField}>
-                              <span className={css.metaLabel}>{t('meta.input')}</span>
-                              <span className={css.metaChecks}>
-                                <label className={css.metaCheck}>
-                                  <input
-                                    type="checkbox"
-                                    checked={draft.text}
-                                    onChange={(event) => { setDraft((current) => ({ ...current, text: event.target.checked })) }}
-                                  />
-                                  {t('meta.inputText')}
-                                </label>
-                                <label className={css.metaCheck}>
-                                  <input
-                                    type="checkbox"
-                                    checked={draft.image}
-                                    onChange={(event) => { setDraft((current) => ({ ...current, image: event.target.checked })) }}
-                                  />
-                                  {t('meta.inputImage')}
-                                </label>
-                              </span>
-                              <span className={css.metaHint}>
-                                {entry.input === undefined || entry.input.length === 0
-                                  ? t('meta.undeclared')
-                                  : t('meta.declaredInput', { value: entry.input.join(' + ') })}
-                              </span>
-                            </div>
-                            <div className={css.metaActions}>
-                              <button type="button" className={`${css.button} ${css.buttonPrimary}`} disabled={saving} onClick={() => { saveEditor(entry) }}>
-                                {saving ? t('meta.saving') : t('meta.save')}
-                              </button>
                               <button
                                 type="button"
-                                className={css.button}
-                                disabled={saving || meta[entry.model] === undefined}
-                                onClick={() => { persistMeta(entry.model, undefined) }}
+                                className={meta[entry.model] === undefined ? css.metaBtn : `${css.metaBtn} ${css.metaBtnOn}`}
+                                onClick={() => {
+                                  if (editing === entry.model) setEditing(undefined)
+                                  else openEditor(entry)
+                                }}
                               >
-                                {t('meta.clear')}
-                              </button>
-                              <button type="button" className={css.button} disabled={saving} onClick={() => { setEditing(undefined) }}>
-                                {t('meta.cancel')}
+                                {meta[entry.model] === undefined ? t('meta.edit') : t('meta.overridden')}
                               </button>
                             </div>
-                          </div>
-                        )}
-                      </Fragment>
-                    ))}
-                  {tip === undefined ? null : (
-                    <div className={css.tip} style={{ top: tip.top, left: tip.left }} role="tooltip">
-                      <span className={css.tipTitle}>{t('whitelist.groupsTitle')}</span>
-                      {tip.entry.groups.map(group => {
-                        const parsed = parseGroupLabel(group.group)
-                        return (
-                          <span key={group.group} className={css.tipRow}>
-                            <span className={css.tipGroup}>
-                              {parsed.badges.map(badge => (
-                                <GroupTag key={badge.text} text={badge.text} tone={badge.tone} />
-                              ))}
-                              <span className={css.tipGroupName}>{parsed.label}</span>
-                            </span>
-                            {group.ratio === undefined ? null : <RatioChip ratio={group.ratio} />}
-                          </span>
-                        )
-                      })}
+                            {editing !== entry.model ? null : (
+                              <div className={css.metaEditor}>
+                                <div className={css.metaHead}>
+                                  <span className={css.metaTitle}>{t('meta.editorTitle')}</span>
+                                  <span className={css.metaIntro}>{t('meta.editorIntro')}</span>
+                                </div>
+                                <label className={css.metaField}>
+                                  <span className={css.metaLabel}>{t('meta.contextWindow')}</span>
+                                  <input
+                                    className={css.metaInput}
+                                    type="number"
+                                    min={1}
+                                    step={1}
+                                    value={draft.contextWindow}
+                                    placeholder={entry.contextWindow === undefined ? t('meta.undeclared') : String(entry.contextWindow)}
+                                    onChange={(event) => { setDraft((current) => ({ ...current, contextWindow: event.target.value })) }}
+                                  />
+                                  <span className={css.metaHint}>
+                                    {entry.contextWindow === undefined ? t('meta.undeclared') : t('meta.declaredContext', { value: String(entry.contextWindow) })}
+                                  </span>
+                                </label>
+                                <label className={css.metaField}>
+                                  <span className={css.metaLabel}>{t('meta.maxTokens')}</span>
+                                  <input
+                                    className={css.metaInput}
+                                    type="number"
+                                    min={1}
+                                    step={1}
+                                    value={draft.maxTokens}
+                                    placeholder={entry.maxTokens === undefined ? t('meta.undeclared') : String(entry.maxTokens)}
+                                    onChange={(event) => { setDraft((current) => ({ ...current, maxTokens: event.target.value })) }}
+                                  />
+                                  <span className={css.metaHint}>
+                                    {entry.maxTokens === undefined ? t('meta.undeclared') : t('meta.declaredMaxTokens', { value: String(entry.maxTokens) })}
+                                  </span>
+                                </label>
+                                <div className={css.metaField}>
+                                  <span className={css.metaLabel}>{t('meta.input')}</span>
+                                  <span className={css.metaChecks}>
+                                    <Checkbox
+                                      className={css.metaCheck}
+                                      label={t('meta.inputText')}
+                                      checked={draft.text}
+                                      onChange={(checked) => { setDraft((current) => ({ ...current, text: checked })) }}
+                                    />
+                                    <Checkbox
+                                      className={css.metaCheck}
+                                      label={t('meta.inputImage')}
+                                      checked={draft.image}
+                                      onChange={(checked) => { setDraft((current) => ({ ...current, image: checked })) }}
+                                    />
+                                  </span>
+                                  <span className={css.metaHint}>
+                                    {entry.input === undefined || entry.input.length === 0
+                                      ? t('meta.undeclared')
+                                      : t('meta.declaredInput', { value: entry.input.join(' + ') })}
+                                  </span>
+                                </div>
+                                <div className={css.metaActions}>
+                                  <Button variant="primary" size="sm" disabled={saving} onClick={() => { saveEditor(entry) }}>
+                                    {saving ? t('meta.saving') : t('meta.save')}
+                                  </Button>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={saving || meta[entry.model] === undefined}
+                                    onClick={() => { persistMeta(entry.model, undefined) }}
+                                  >
+                                    {t('meta.clear')}
+                                  </Button>
+                                  <Button variant="ghost" size="sm" disabled={saving} onClick={() => { setEditing(undefined) }}>
+                                    {t('meta.cancel')}
+                                  </Button>
+                                </div>
+                              </div>
+                            )}
+                          </Fragment>
+                        ))}
+                      {tip === undefined ? null : (
+                        <div className={css.tip} style={{ top: tip.top, left: tip.left }} role="tooltip">
+                          <span className={css.tipTitle}>{t('whitelist.groupsTitle')}</span>
+                          {tip.entry.groups.map(group => {
+                            const parsed = parseGroupLabel(group.group)
+                            return (
+                              <span key={group.group} className={css.tipRow}>
+                                <span className={css.tipGroup}>
+                                  {parsed.badges.map(badge => (
+                                    <GroupTag key={badge.text} text={badge.text} tone={badge.tone} />
+                                  ))}
+                                  <span className={css.tipGroupName}>{parsed.label}</span>
+                                </span>
+                                {group.ratio === undefined ? null : <RatioChip ratio={group.ratio} />}
+                              </span>
+                            )
+                          })}
+                        </div>
+                      )}
                     </div>
                   )}
-                </div>
-              )}
-            <p className={css.hint}>{t('whitelist.hint')}</p>
-            {notice === undefined ? null : <p className={css.notice}>{notice}</p>}
-          </div>
-        )}
-      {error === undefined ? null : <p className={css.notice}>{error}</p>}
-      </>}
+                <p className={css.hint}>{t('whitelist.hint')}</p>
+                {notice === undefined ? null : <p className={css.notice}>{notice}</p>}
+              </div>
+            )}
+          {error === undefined ? null : <p className={css.notice}>{error}</p>}
+        </div>
+      )}
     </section>
   )
+}
+
+/**
+ * The masking switch: what a request carries instead of the private values in it.
+ *
+ * The buckets save on the click that moves them — a switch is a preference, not a
+ * form — while the two word lists wait for their own save, because a textarea
+ * cannot half-save its lines.
+ * @param props - the injected route carrier and translate.
+ * @returns the masking card.
+ */
+function PrivacySettings({ api, t }: NearTokenSectionInjected) {
+  const [state, setState] = useState<NearTokenPrivacyState | undefined>(undefined)
+  const [words, setWords] = useState('')
+  const [allow, setAllow] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState<string | undefined>(undefined)
+  const [open, setOpen] = useState(false)
+
+  const adopt = useCallback((next: NearTokenPrivacyState): void => {
+    setState(next)
+    setWords(next.words.join('\n'))
+    setAllow(next.allow.join('\n'))
+  }, [])
+
+  useEffect(() => {
+    let live = true
+    void api.privacy(undefined).then((next) => { if (live) adopt(next) }, () => { /* the next visit retries */ })
+    return () => { live = false }
+  }, [adopt, api])
+
+  /** Write one patch and publish the Host's answer into the controls. */
+  const save = async (patch: NearTokenPrivacyPatch, notifySaved = false): Promise<void> => {
+    setBusy(true)
+    setError(undefined)
+    if (notifySaved) setSaved(false)
+    try {
+      await api.savePrivacy(patch)
+      adopt(await api.privacy(undefined))
+      if (notifySaved) setSaved(true)
+    } catch (failure: unknown) {
+      setError(t('privacy.failed', { message: messageOf(failure) }))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** The buckets, in the order a request walks them. */
+  const buckets = [
+    { key: 'secrets', on: state?.secrets === true, label: t('privacy.secrets') },
+    { key: 'personal', on: state?.personal === true, label: t('privacy.personal') },
+    { key: 'paths', on: state?.paths === true, label: t('privacy.paths') },
+  ] as const
+
+  const dirty = state !== undefined && (words !== state.words.join('\n') || allow !== state.allow.join('\n'))
+
+  return (
+    <section className={css.card}>
+      <div className={css.cardHeadRow}>
+        <button
+          type="button"
+          className={css.cardToggle}
+          aria-expanded={open}
+          onClick={() => { setOpen((current) => !current) }}
+        >
+          <span className={css.cardTitle}>{t('privacy.title')}</span>
+          {state !== undefined && state.total > 0 ? (
+            <span className={css.count}>
+              <span>{t('privacy.counts', { count: String(state.total) })}</span>
+            </span>
+          ) : null}
+        </button>
+        <Switch
+          checked={state?.enabled === true}
+          disabled={busy || state === undefined}
+          label={t('privacy.enabled')}
+          onChange={(next) => { void save({ enabled: next }) }}
+        />
+        <button
+          type="button"
+          className={css.chevronBtn}
+          aria-expanded={open}
+          aria-label={t(open ? 'card.collapse' : 'card.expand')}
+          onClick={() => { setOpen((current) => !current) }}
+        >
+          <IconChevronDownOutlineRegular
+            className={open ? `${css.chevron} ${css.chevronOpen}` : css.chevron}
+            size={14}
+          />
+        </button>
+      </div>
+      {!open ? null : (
+        <div className={css.cardBody}>
+          {state === undefined
+            ? <p className={css.hint}>{t('whitelist.loading')}</p>
+            : (
+              <div className={css.form}>
+                <div className={css.settingList}>
+                  {buckets.map(bucket => (
+                    <div key={bucket.key} className={css.settingRow}>
+                      <span className={css.settingLabel}>{bucket.label}</span>
+                      <Switch
+                        checked={bucket.on}
+                        disabled={busy || !state.enabled}
+                        label={bucket.label}
+                        onChange={(next) => { void save({ [bucket.key]: next }) }}
+                      />
+                    </div>
+                  ))}
+                </div>
+                <div className={css.wordGrid}>
+                  <div className={css.wordField}>
+                    <label className={css.label} htmlFor="neartoken-privacy-words">{t('privacy.words')}</label>
+                    <textarea
+                      id="neartoken-privacy-words"
+                      className={css.textarea}
+                      rows={3}
+                      value={words}
+                      placeholder={t('privacy.wordsPlaceholder')}
+                      onChange={(event) => { setWords(event.target.value); setSaved(false) }}
+                    />
+                  </div>
+                  <div className={css.wordField}>
+                    <label className={css.label} htmlFor="neartoken-privacy-allow">{t('privacy.allow')}</label>
+                    <textarea
+                      id="neartoken-privacy-allow"
+                      className={css.textarea}
+                      rows={3}
+                      value={allow}
+                      placeholder={t('privacy.allowPlaceholder')}
+                      onChange={(event) => { setAllow(event.target.value); setSaved(false) }}
+                    />
+                  </div>
+                </div>
+                <div className={css.actions}>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={busy || !dirty}
+                    onClick={() => { void save({ words: linesOf(words), allow: linesOf(allow) }, true) }}
+                  >
+                    {t('link.save')}
+                  </Button>
+                  {saved && !dirty ? <span className={css.savedText}>{t('privacy.saved')}</span> : null}
+                </div>
+              </div>
+            )}
+          {error === undefined ? null : <p className={css.notice}>{error}</p>}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/**
+ * The non-empty lines of one word list.
+ * @param text - what the reader typed.
+ * @returns the trimmed, non-empty entries.
+ */
+function linesOf(text: string): string[] {
+  return text.split('\n').map(line => line.trim()).filter(line => line !== '')
 }
 
 /**
@@ -1438,7 +1655,7 @@ function ImageGeneration({ api, t }: NearTokenSectionInjected) {
         aria-label={t(open ? 'card.collapse' : 'card.expand')}
         onClick={() => { setOpen((current) => !current) }}
       >
-        <span className={css.name}>{t('images.title')}</span>
+        <span className={css.cardTitle}>{t('images.title')}</span>
         <span className={css.count}>
           <span className={css.countTotal}>{t('images.count', { total: String(models.length) })}</span>
           <span className={css.countDot} aria-hidden="true" />
@@ -1449,67 +1666,69 @@ function ImageGeneration({ api, t }: NearTokenSectionInjected) {
           size={14}
         />
       </button>
-      {!open ? null : <>
-      <p className={css.intro}>{t('images.intro')}</p>
-      {state === undefined
-        ? (error === undefined ? <p className={css.hint}>{t('images.loading')}</p> : null)
-        : (
-          <div className={css.form}>
-            <label className={css.row}>
-              <input
-                type="checkbox"
-                checked={enabled}
-                onChange={(event) => { setSaved(false); setDirty(true); setEnabled(event.target.checked) }}
-              />
-              <span className={css.rowName}>{t('images.enable')}</span>
-            </label>
-            {models.length === 0
-              ? <p className={css.hint}>{t('images.empty')}</p>
-              : (
-                <div className={css.list}>
-                  {models.map(entry => (
-                    <label key={entry.model} className={css.row}>
-                      <input
-                        type="checkbox"
-                        checked={selection[entry.model] !== undefined}
-                        onChange={() => { toggle(entry.model, entry.groups) }}
-                      />
-                      <span className={css.rowName}>{entry.model}</span>
-                      <select
-                        className={css.select}
-                        aria-label={t('images.groupAria', { model: entry.model })}
-                        disabled={selection[entry.model] === undefined}
-                        value={selection[entry.model] ?? entry.groups[0]?.group ?? ''}
-                        onChange={(event) => { chooseGroup(entry.model, event.target.value) }}
-                      >
-                        {entry.groups.map(group => (
-                          <option key={group.group} value={group.group}>
-                            {group.group}{group.ratio === undefined ? '' : ` · ${group.ratio}`}
-                          </option>
-                        ))}
-                      </select>
-                      <span className={css.rowMeta}>
-                        {t(entry.channel === 'images'
-                          ? 'images.channel.images'
-                          : entry.channel === 'genai' ? 'images.channel.genai' : 'images.channel.chat')}
-                      </span>
-                    </label>
-                  ))}
+      {!open ? null : (
+        <div className={css.cardBody}>
+          <p className={css.intro}>{t('images.intro')}</p>
+          {state === undefined
+            ? (error === undefined ? <p className={css.hint}>{t('images.loading')}</p> : null)
+            : (
+              <div className={css.form}>
+                <div className={css.settingRow}>
+                  <span className={css.settingLabel}>{t('images.enable')}</span>
+                  <Switch
+                    checked={enabled}
+                    label={t('images.enable')}
+                    onChange={(next) => { setSaved(false); setDirty(true); setEnabled(next) }}
+                  />
                 </div>
-              )}
-            <div className={css.toolbar}>
-              <button type="button" className={css.button} disabled={busy || !dirty} onClick={() => { void save() }}>
-                {busy ? t('images.saving') : t('images.save')}
-              </button>
-              <span className={css.autosave} aria-live="polite">
-                {dirty ? t('images.dirty') : saved ? t('images.saved') : ''}
-              </span>
-            </div>
-            <p className={css.hint}>{t('images.hint')}</p>
-            {error === undefined ? null : <p className={css.notice}>{error}</p>}
-          </div>
-        )}
-      </>}
+                {models.length === 0
+                  ? <p className={css.hint}>{t('images.empty')}</p>
+                  : (
+                    <div className={css.list}>
+                      {models.map(entry => (
+                        <div key={entry.model} className={css.imageRow}>
+                          <Checkbox
+                            className={css.rowCheck}
+                            label={entry.model}
+                            checked={selection[entry.model] !== undefined}
+                            onChange={() => { toggle(entry.model, entry.groups) }}
+                          />
+                          <select
+                            className={css.selectInput}
+                            aria-label={t('images.groupAria', { model: entry.model })}
+                            disabled={selection[entry.model] === undefined}
+                            value={selection[entry.model] ?? entry.groups[0]?.group ?? ''}
+                            onChange={(event) => { chooseGroup(entry.model, event.target.value) }}
+                          >
+                            {entry.groups.map(group => (
+                              <option key={group.group} value={group.group}>
+                                {group.group}{group.ratio === undefined ? '' : ` · ${group.ratio}`}
+                              </option>
+                            ))}
+                          </select>
+                          <Tag tone="neutral">
+                            {t(entry.channel === 'images'
+                              ? 'images.channel.images'
+                              : entry.channel === 'genai' ? 'images.channel.genai' : 'images.channel.chat')}
+                          </Tag>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                <div className={css.toolbar}>
+                  <Button variant="primary" size="sm" disabled={busy || !dirty} onClick={() => { void save() }}>
+                    {busy ? t('images.saving') : t('images.save')}
+                  </Button>
+                  <span className={saved && !dirty ? css.savedText : css.autosave} aria-live="polite">
+                    {dirty ? t('images.dirty') : saved ? t('images.saved') : ''}
+                  </span>
+                </div>
+                <p className={css.hint}>{t('images.hint')}</p>
+                {error === undefined ? null : <p className={css.notice}>{error}</p>}
+              </div>
+            )}
+        </div>
+      )}
     </section>
   )
 }
@@ -1522,6 +1741,7 @@ function ImageGeneration({ api, t }: NearTokenSectionInjected) {
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
+
 /**
  * The top-up block: pick an amount, start an Epay order, and let the Host hand
  * the site's checkout page to the user's own browser.
@@ -1590,11 +1810,14 @@ function TopupPanel({
 
   if (needsReauthorize) {
     return (
-      <div className={css.actions}>
-        <span className={css.hint}>{t('topup.reauthHint')}</span>
-        <button type="button" className={`${css.button} ${css.buttonPrimary}`} disabled={authBusy} onClick={onReauthorize}>
-          {authBusy ? t('account.connecting') : t('topup.reauth')}
-        </button>
+      <div className={css.topup}>
+        <div className={css.divider} />
+        <div className={css.actions}>
+          <span className={css.hint}>{t('topup.reauthHint')}</span>
+          <Button variant="primary" size="sm" disabled={authBusy} onClick={onReauthorize}>
+            {authBusy ? t('account.connecting') : t('topup.reauth')}
+          </Button>
+        </div>
       </div>
     )
   }
@@ -1602,6 +1825,7 @@ function TopupPanel({
 
   return (
     <div className={css.topup}>
+      <div className={css.divider} />
       <span className={css.label}>{t('topup.label')}</span>
       <div className={css.topupChips}>
         {offer.amountOptions.map(option => (
@@ -1617,7 +1841,7 @@ function TopupPanel({
         ))}
       </div>
       <div className={css.topupBar}>
-        <input
+        <Input
           type="text"
           inputMode="numeric"
           className={css.topupInput}
@@ -1625,14 +1849,14 @@ function TopupPanel({
           placeholder={t('topup.customPlaceholder', { min: String(offer.minTopup) })}
           onChange={(event) => { setTyped(event.target.value); setPicked(undefined) }}
         />
-        <button
-          type="button"
-          className={`${css.button} ${css.buttonPrimary}`}
+        <Button
+          variant="primary"
+          size="sm"
           disabled={busy || amount === undefined || refusal !== undefined}
           onClick={pay}
         >
           {busy ? t('topup.paying') : t('topup.pay')}
-        </button>
+        </Button>
       </div>
       {refusal === undefined ? null : <p className={css.notice}>{refusal}</p>}
       {notice === undefined ? null : <p className={css.hint}>{notice}</p>}

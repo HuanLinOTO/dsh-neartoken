@@ -1,17 +1,16 @@
 /**
- * NearToken provider plugin, browser half. Registers two surfaces: the NearToken
- * settings page (sign in, account facts, sign out) and a replacement for the
- * composer's model seat at priority -1, so the slot's lowest-priority
- * registration renders and the shipped picker stays in place without drawing.
+ * NearToken provider plugin, browser half. Registers three surfaces: the
+ * NearToken settings page (sign in, account facts, sign out), the masked-text
+ * rule over the reader's own words, and the group level of the composer's
+ * model menu.
  *
- * The seat shares the SAME per-session directory the built-in picker uses
+ * The group level is two entries in the SHIPPED model menu rather than a
+ * replacement seat. That seat is a single cell with one renderer, so replacing
+ * it hides every other contribution to the menu — the Agent Teams toggle among
+ * them, and any plugin that wraps the shipped seat to add a reasoning slider.
+ * The entries share the SAME per-session directory the built-in picker reads
  * (`ctx.modelDirectories`), so selection state, pending markers, the /model
- * popup, and Session persistence are unaffected: this plugin only changes what
- * the control looks like and adds the group level on top of it.
- *
- * The seat's declared child ('conversation.input.model.label') is owned by the
- * shipped registration, so this one declares none and renders catalog names
- * directly.
+ * popup, and Session persistence are untouched.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 // Type-only: the carrier types and the ctx.modelDirectories / ctx.remote merges.
@@ -22,28 +21,30 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
-import type { ModelSelection } from '@deepseek-ai/dsh-api-session-controller/types'
 // Type-only: pulls the settings shell's SlotMap merge ('settings.section').
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { createNearTokenApi } from './api.ts'
-import { ModelGroupSelect } from './ModelGroupSelect.tsx'
+import { MARK_OPTIONS, createRedactedRule } from './privacy.ts'
+import { RedactedText } from './RedactedText.tsx'
+import { GROUP_PANE_KEY, makeGroupMenuEntry, makeGroupPane, type GroupLevelFace } from './GroupLevel.tsx'
 import { NearTokenSection, type NearTokenSectionInjected } from './NearTokenSection.tsx'
-import { en, zh, type GroupKey } from './locales.ts'
-import type { NearTokenLinkPatch } from '../protocol.ts'
-import type { ModelGroupSelectInjected } from './slots.ts'
+import { en, NS, zh, type GroupKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
-    /** The replacement model seat's copy. */
+    /** The model menu's group level: its row, its pane, and their statuses. */
     modelGroups: GroupKey
   }
 }
 
-/** Dictionary namespace owned by this plugin. */
-const NS = 'modelGroups'
-
 /** Required services: the slot registry, locale, sessions, and the directory service. */
-export const inject = ['slots', 'locale', 'sessions', 'remote', 'remote.session']
+/**
+ * Required services: the slot registry, the locale dictionaries, and the
+ * conversation surface the masked-text rule hooks into. The model directory
+ * joins through `ctx.inject` below, because a composition without it still
+ * serves the settings page.
+ */
+export const inject = ['slots', 'locale', 'uiConversation']
 
 /**
  * Client plugin body: register the dictionaries, add the NearToken settings page,
@@ -67,32 +68,71 @@ export function apply(ctx: ClientContext): void {
     inject: (): NearTokenSectionInjected => ({ api, t }),
   }, NearTokenSection))
 
+  // The same rule table the Host masks with, drawn as marks over the reader's own
+  // text: a reader sees what a request will carry as a placeholder, and may show
+  // the value again. The marks never touch the message, the copy, or the model
+  // input — only what is drawn.
+  // One rule over a live option set: it is in place from the first render, so no
+  // query can run before there is something to answer with (the registry caches a
+  // query per text), and each settings read updates that set in place.
+  ctx.uiConversation.userText.register(createRedactedRule(() => MARK_OPTIONS))
+  // The read that aligns those options with the Host's own buckets. The rule is
+  // already in place, so this only refines what the next text is drawn with.
+  void api.privacy(undefined).catch(() => undefined)
+  ctx.slots.inject('conversation.user.text.node', () => ctx.slots.register({
+    name: 'conversation.user.text.node',
+    key: 'redacted',
+    // Below the shipped credential rule: a credential keeps the mask that names
+    // it as one, and this rule covers what that rule does not.
+    priority: 90,
+    locale: NS,
+  }, RedactedText))
+  // The group level rides the shipped model menu's own extension points rather
+  // than replacing the seat. That seat is a single cell with one renderer: a
+  // replacement hides every other contribution to the menu — the Agent Teams
+  // toggle among them, and any plugin that wraps the shipped seat to add a
+  // reasoning slider — because nothing else is ever asked to render.
   ctx.inject(['slots', 'modelDirectories'], (scope: ClientContext) => {
     const models = scope.modelDirectories
-    const sessions = scope.sessions
-    scope.slots.inject('conversation.input.model', () => scope.slots.register({
-      name: 'conversation.input.model',
-      // Shipped seat registers at the default priority 0; lower renders.
-      priority: -1,
-      locale: NS,
-      inject: (sessionId): ModelGroupSelectInjected => {
-        const directory = models.directoryFor(sessionId)
-        const available = sessions.subagentAddress(sessionId) === undefined
-        return {
-          available,
-          directory: directory.store,
-          load: () => {
-            if (available) directory.load().catch(() => { /* surfaced on the store */ })
-          },
-          select: (selection: ModelSelection) => available
-            ? directory.select(selection)
-            : Promise.resolve(undefined),
-          readLink: () => api.link(),
-          saveLink: (patch: NearTokenLinkPatch) => api.saveLink(patch),
-          readGuard: () => api.guard(),
-          saveGuard: (enabled: boolean) => api.saveGuard(enabled),
-        }
+    const face: GroupLevelFace = {
+      read: (sessionId, model) => api.group(sessionId, model),
+      save: (sessionId, model, group) => api.saveGroup({ session: sessionId, model, group }),
+      directory: sessionId => models.directoryFor(
+        sessionId as Parameters<typeof models.directoryFor>[0],
+      ).store,
+      adopt: async (sessionId, provider, legacyId) => {
+        const at = legacyId.lastIndexOf('::')
+        const bare = at <= 0 ? '' : legacyId.slice(at + 2)
+        if (at <= 0 || bare === '') return false
+        // Remember the group the stale id named before the selection moves, so
+        // the conversation keeps routing through the tier the user picked.
+        await api.saveGroup({ session: sessionId, model: bare, group: legacyId.slice(0, at) })
+        const directory = models.directoryFor(
+          sessionId as Parameters<typeof models.directoryFor>[0],
+        )
+        const result = await directory.select({ provider, model: bare })
+        return result.ok
       },
-    }, ModelGroupSelect))
+      // The three switches the menu draws beside the group: the same Host
+      // fields the settings page writes, read through the same routes.
+      readLink: () => api.link(),
+      saveLink: patch => api.saveLink(patch),
+      readGuard: () => api.guard(),
+      saveGuard: enabled => api.saveGuard(enabled),
+    }
+    // The root-menu row: it states the group in use and opens the pane below.
+    scope.slots.inject('conversation.input.model.options', () => scope.slots.register({
+      name: 'conversation.input.model.options',
+      id: 'neartoken-group',
+      // Ahead of any other row: a group sits as close to the model as it can.
+      order: -20,
+      locale: NS,
+    }, makeGroupMenuEntry(face)))
+    // The pane itself: every group the model in use offers.
+    scope.slots.inject('conversation.input.model.pane', () => scope.slots.register({
+      name: 'conversation.input.model.pane',
+      key: GROUP_PANE_KEY,
+      locale: NS,
+    }, makeGroupPane(face)))
   })
 }

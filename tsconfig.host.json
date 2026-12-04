@@ -3,6 +3,7 @@
   "include": [
     "src/index.ts",
     "src/protocol.ts",
+    "src/privacy",
     "src/host"
   ]
 }

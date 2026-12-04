@@ -1,6 +1,6 @@
 {
   "name": "dsh-neartoken",
-  "version": "0.27.2",
+  "version": "0.28.0",
   "publishConfig": {
     "access": "public"
   },
@@ -24,6 +24,36 @@
     "lib/",
     "cordis.patch.yml"
   ],
+  "dshGo": {
+    "v": 1,
+    "title": {
+      "zh": "NearToken",
+      "en": "NearToken"
+    },
+    "icon": "wallet",
+    "contributes": {
+      "panels": [
+        {
+          "id": "account",
+          "title": { "zh": "NearToken 账号", "en": "Account" },
+          "icon": "wallet",
+          "placement": ["plugin", "chat.panel"],
+          "presentation": "sheet"
+        },
+        {
+          "id": "models",
+          "title": { "zh": "模型与分组", "en": "Models" },
+          "icon": "model",
+          "placement": ["chat.panel"],
+          "presentation": "sheet"
+        }
+      ],
+      "composer.tools": [
+        { "id": "open-models", "label": { "zh": "模型", "en": "Models" }, "icon": "model", "panel": "models" },
+        { "id": "open-account", "label": { "zh": "额度", "en": "Credit" }, "icon": "wallet", "panel": "account" }
+      ]
+    }
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
@@ -50,28 +80,28 @@
     "test": "vitest run"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.1.0",
-    "@deepseek-ai/dsh-api-remotes": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-api-session-controller": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-attachment": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-brand": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-locale": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-store": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-conversation": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-model-selection": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-primitives": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-settings": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-slots": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-credentials": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-fs": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-host-webserver": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-llm": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-tools": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-typert-protocol": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-working-directory": "^0.2.2-rc.1",
-    "@deepseek-ai/schemastery": "~3.19.0",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "@deepseek-ai/cordis": "~4.2.0-alpha.2",
+    "@deepseek-ai/dsh-api-remotes": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-api-session-controller": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-attachment": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-brand": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-locale": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-store": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-ui-conversation": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-ui-model-selection": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-ui-primitives": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-ui-settings": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-ui-slots": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-credentials": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-fs": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-host-webserver": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-llm": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-tools": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-typert-protocol": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-working-directory": "^0.2.3-alpha.3",
+    "@deepseek-ai/schemastery": "~3.20.0-alpha.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/cordis": {
@@ -142,40 +172,41 @@
     }
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "~4.1.0",
-    "@deepseek-ai/dsh-api-remotes": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-api-session-controller": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-attachment": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-brand": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-locale": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-store": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-conversation": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-model-selection": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-primitives": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-renderer": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-session": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-settings": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-slots": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-credentials": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-fs": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-host-webserver": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-llm": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-tools": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-typert-protocol": "^0.2.2-rc.1",
-    "@deepseek-ai/dsh-working-directory": "^0.2.2-rc.1",
-    "@deepseek-ai/schemastery": "~3.19.0",
+    "@deepseek-ai/cordis": "~4.2.0-alpha.2",
+    "@deepseek-ai/dsh-api-remotes": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-api-session-controller": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-attachment": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-brand": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-locale": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-store": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-ui-conversation": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-ui-model-selection": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-ui-primitives": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-ui-renderer": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-ui-session": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-ui-settings": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-client-ui-slots": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-credentials": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-fs": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-host-webserver": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-llm": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-tools": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-typert-protocol": "^0.2.3-alpha.3",
+    "@deepseek-ai/dsh-working-directory": "^0.2.3-alpha.3",
+    "@deepseek-ai/schemastery": "~3.20.0-alpha.2",
     "@types/node": "^22.20.0",
-    "@types/react": "~18.3.1",
-    "@types/react-dom": "~18.3.0",
+    "@types/react": "~19.3",
+    "@types/react-dom": "~19.3",
     "lightningcss": "^1.25.0",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tsdown": "^0.22.2",
     "typescript": "^5.9.0",
     "vitest": "^4.1.11",
     "@deepseek-ai/cosmokit": "^1.9.0"
   },
   "engines": {
-    "node": ">=24.9.0"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0"
   }
 }

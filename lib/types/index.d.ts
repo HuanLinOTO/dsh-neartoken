@@ -1,16 +1,7 @@
-/**
- * Host loader entry for the NearToken provider plugin: a sign-in surface for one
- * New API deployment, the provider route that sign-in inserts, and the browser
- * half (src/client) that renders both the settings page and the grouped model
- * seat.
- *
- * The route is inserted only while an API key is stored — see
- * {@link NearTokenProvider} — so a fresh install shows no NearToken models until
- * the user signs in from the settings page.
- */
 import z from '@deepseek-ai/schemastery';
 import type { Context, Volatile } from '@deepseek-ai/cordis';
 import type { NearTokenModelOverride } from './host/adapter.ts';
+import type { PrivacySettings } from './host/privacy/service.ts';
 import type { NearTokenModelMeta } from './protocol.ts';
 /** Resolved configuration shape the loader hands to {@link apply}. */
 export interface Options {
@@ -24,8 +15,12 @@ export interface Options {
         enabled: boolean;
         url: string;
     }>;
+    /** Whether the model seat's menu offers the custom-endpoint switch at all. */
+    seatCustomSwitch: Volatile<boolean>;
     /** Whether a Gemini-4 request body has its file-reference guidance rewritten in Chinese. */
     antiDegrade: Volatile<boolean>;
+    /** The masking switch and the rule buckets it runs. */
+    privacy: Volatile<PrivacySettings>;
     apiKeyEnv: string;
     catalogTtlMs: number;
     /** The capacity every model without a better answer reports, in tokens. */
@@ -89,11 +84,51 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
         url: z<string, string, "defined">;
     }>>>, "volatile">;
     /**
+     * Whether the model seat's menu offers the custom-endpoint switch at all.
+     * The switch itself stays on the settings page either way; this only hides
+     * the per-menu shortcut. Volatile, so the settings page's toggle reaches
+     * this running plugin without a remount.
+     */
+    seatCustomSwitch: z<boolean, boolean, "volatile-defined">;
+    /**
      * The anti-degradation switch: whether a Gemini-4 request body carries the
      * harness's file-reference guidance in Chinese instead of English. Volatile,
      * so the model picker's toggle reaches this running plugin without a remount.
      */
     antiDegrade: z<boolean, boolean, "volatile-defined">;
+    /**
+     * The masking switch: whether a request body has its private spans replaced
+     * with placeholders before it leaves for the site, and the answer's values put
+     * back. Volatile, so a save on the settings page reaches the next request
+     * without a remount.
+     */
+    privacy: z<NoInfer<Schemastery.ObjectS<NoInfer<{
+        /** Whether masking runs at all. */
+        enabled: z<boolean, boolean, "defined">;
+        /** Whether keys, tokens, passwords and private keys are masked. */
+        secrets: z<boolean, boolean, "defined">;
+        /** Whether emails, phone and card numbers, and private addresses are masked. */
+        personal: z<boolean, boolean, "defined">;
+        /** Whether the user name inside a home directory is masked. */
+        paths: z<boolean, boolean, "defined">;
+        /** The user's own words: names, hosts, project codenames. */
+        words: z<string[], string[], "defined">;
+        /** Values that go as written whichever rule finds them. */
+        allow: z<string[], string[], "defined">;
+    }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
+        /** Whether masking runs at all. */
+        enabled: z<boolean, boolean, "defined">;
+        /** Whether keys, tokens, passwords and private keys are masked. */
+        secrets: z<boolean, boolean, "defined">;
+        /** Whether emails, phone and card numbers, and private addresses are masked. */
+        personal: z<boolean, boolean, "defined">;
+        /** Whether the user name inside a home directory is masked. */
+        paths: z<boolean, boolean, "defined">;
+        /** The user's own words: names, hosts, project codenames. */
+        words: z<string[], string[], "defined">;
+        /** Values that go as written whichever rule finds them. */
+        allow: z<string[], string[], "defined">;
+    }>>>, "volatile">;
     /** Credential reference the sign-in writes and the adapter resolves. */
     apiKeyEnv: z<string, string, "defined">;
     /** How long one pricing load stays fresh, in milliseconds. */
@@ -246,11 +281,51 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
         url: z<string, string, "defined">;
     }>>>, "volatile">;
     /**
+     * Whether the model seat's menu offers the custom-endpoint switch at all.
+     * The switch itself stays on the settings page either way; this only hides
+     * the per-menu shortcut. Volatile, so the settings page's toggle reaches
+     * this running plugin without a remount.
+     */
+    seatCustomSwitch: z<boolean, boolean, "volatile-defined">;
+    /**
      * The anti-degradation switch: whether a Gemini-4 request body carries the
      * harness's file-reference guidance in Chinese instead of English. Volatile,
      * so the model picker's toggle reaches this running plugin without a remount.
      */
     antiDegrade: z<boolean, boolean, "volatile-defined">;
+    /**
+     * The masking switch: whether a request body has its private spans replaced
+     * with placeholders before it leaves for the site, and the answer's values put
+     * back. Volatile, so a save on the settings page reaches the next request
+     * without a remount.
+     */
+    privacy: z<NoInfer<Schemastery.ObjectS<NoInfer<{
+        /** Whether masking runs at all. */
+        enabled: z<boolean, boolean, "defined">;
+        /** Whether keys, tokens, passwords and private keys are masked. */
+        secrets: z<boolean, boolean, "defined">;
+        /** Whether emails, phone and card numbers, and private addresses are masked. */
+        personal: z<boolean, boolean, "defined">;
+        /** Whether the user name inside a home directory is masked. */
+        paths: z<boolean, boolean, "defined">;
+        /** The user's own words: names, hosts, project codenames. */
+        words: z<string[], string[], "defined">;
+        /** Values that go as written whichever rule finds them. */
+        allow: z<string[], string[], "defined">;
+    }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
+        /** Whether masking runs at all. */
+        enabled: z<boolean, boolean, "defined">;
+        /** Whether keys, tokens, passwords and private keys are masked. */
+        secrets: z<boolean, boolean, "defined">;
+        /** Whether emails, phone and card numbers, and private addresses are masked. */
+        personal: z<boolean, boolean, "defined">;
+        /** Whether the user name inside a home directory is masked. */
+        paths: z<boolean, boolean, "defined">;
+        /** The user's own words: names, hosts, project codenames. */
+        words: z<string[], string[], "defined">;
+        /** Values that go as written whichever rule finds them. */
+        allow: z<string[], string[], "defined">;
+    }>>>, "volatile">;
     /** Credential reference the sign-in writes and the adapter resolves. */
     apiKeyEnv: z<string, string, "defined">;
     /** How long one pricing load stays fresh, in milliseconds. */

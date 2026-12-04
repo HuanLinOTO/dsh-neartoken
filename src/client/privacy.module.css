@@ -1,0 +1,108 @@
+/* One masked span, drawn as a frosted pill: what it is, as much of it as identifies
+   it, six dots for the rest, and the value one click away. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 6px 0 8px;
+  margin: 0 2px;
+  border-radius: 6px;
+  font-family: var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12.5px;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: pointer;
+  user-select: none;
+  color: var(--dsw-alias-label-secondary, #475569);
+  background: var(--dsw-alias-button-elevated-fill, rgba(255, 255, 255, 0.86));
+  border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+  box-shadow: 0 1px 1px rgba(15, 23, 42, 0.03);
+  transition: background 0.16s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.16s, box-shadow 0.16s;
+}
+
+.badge:hover {
+  border-color: color-mix(in srgb, #2563eb 35%, transparent);
+  box-shadow: 0 1px 3px rgba(37, 99, 235, 0.08);
+}
+
+.badgeOn {
+  height: auto;
+  min-height: 24px;
+  padding: 3px 6px 3px 8px;
+  line-height: 1.45;
+  white-space: normal;
+  word-break: break-all;
+  align-items: flex-start;
+  border-color: rgba(217, 119, 6, 0.4);
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.1);
+}
+
+/* The kind sits first and quiet: a reader asks "what was hidden" before "which value". */
+.kind {
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0;
+  opacity: 0.7;
+  padding-right: 5px;
+  border-right: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.prefix {
+  color: var(--dsw-alias-label-primary, #1e293b);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  padding: 0 2px;
+}
+
+.dots i {
+  display: block;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+}
+
+.value {
+  color: var(--dsw-alias-label-primary, #1e293b);
+  font-weight: 500;
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 2px;
+  flex-shrink: 0;
+}
+
+.badgeOn .actions {
+  margin-top: 2px;
+}
+
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary, #64748b);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.iconBtn:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  color: var(--dsw-alias-label-primary, #0f172a);
+}

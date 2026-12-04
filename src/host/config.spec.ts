@@ -22,6 +22,7 @@ async function resolved(input: Record<string, unknown>): Promise<{
   baseURL: unknown
   directEndpoint: string
   directLink: { get(): boolean }
+  seatCustomSwitch: { get(): boolean }
   defaultContextWindow: number
   modelOverrides: Record<string, unknown>
   enabledModels: { get(): readonly string[] }
@@ -44,6 +45,7 @@ async function resolved(input: Record<string, unknown>): Promise<{
     baseURL: unknown
     directEndpoint: string
     directLink: { get(): boolean }
+    seatCustomSwitch: { get(): boolean }
     defaultContextWindow: number
     modelOverrides: Record<string, unknown>
     enabledModels: { get(): readonly string[] }
@@ -64,6 +66,18 @@ describe('Config', () => {
 
   it('marks the anti-degradation switch volatile, which is what lets the model picker write it', () => {
     expect(Config.dict?.antiDegrade?.meta.volatile).toBe(true)
+  })
+
+  it('marks the seat custom-endpoint switch volatile, which is what lets the settings page write it', () => {
+    expect(Config.dict?.seatCustomSwitch?.meta.volatile).toBe(true)
+  })
+
+  it('resolves the seat custom-endpoint switch on, so a fresh install keeps the menu shortcut', async () => {
+    expect((await resolved({})).seatCustomSwitch.get()).toBe(true)
+  })
+
+  it('resolves a stored seat custom-endpoint switch to what the settings page saved', async () => {
+    expect((await resolved({ seatCustomSwitch: false })).seatCustomSwitch.get()).toBe(false)
   })
 
   it('resolves the switch off, so a fresh install talks to the site root', async () => {

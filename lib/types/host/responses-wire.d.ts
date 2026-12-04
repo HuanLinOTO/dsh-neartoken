@@ -1,4 +1,4 @@
-import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm';
+import type { GenerateOptions, RequestMessage, StreamChunk } from '@deepseek-ai/dsh-llm';
 import type { WireImages } from './wire-images.ts';
 /**
  * Serialize one harness request into a stateless responses body.
@@ -28,6 +28,12 @@ export interface ParseOptions {
      * replayed by its id, not by the reasoning ciphertext.
      */
     readonly stateful?: boolean;
+    /**
+     * The conversation the request sent. A stored turn records the compaction
+     * checkpoint its chain ended at, which is read from this history — the
+     * request that produced the turn is the only place that boundary is known.
+     */
+    readonly messages?: readonly RequestMessage[];
 }
 /**
  * Parse one streamed responses response into harness chunks.

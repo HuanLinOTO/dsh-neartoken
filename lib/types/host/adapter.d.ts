@@ -1,8 +1,10 @@
 import { LlmAdapter } from '@deepseek-ai/dsh-llm';
 import type { GenerateOptions, LlmModelInfo, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm';
 import type { NearTokenRoute } from './pricing.ts';
+import type { NearTokenGroupPreferences } from './group-preference.ts';
 import type { ImageRequestPolicy } from './wire-images.ts';
 import type { ImageSource } from './wire-images.ts';
+import type { PrivacyService } from './privacy/service.ts';
 export { decodeRoute } from './route-id.ts';
 /** Display name of the single provider route this adapter owns. */
 export declare const NEARTOKEN_PROVIDER_NAME = "NearToken";
@@ -44,6 +46,18 @@ export interface NearTokenDeps {
     imagePolicy: () => ImageRequestPolicy;
     /** Whether the anti-degradation switch is on; a Gemini-4 body is then rewritten in Chinese. */
     antiDegrade: () => boolean;
+    /**
+     * The privacy feature, when this composition has one: it masks the private
+     * spans of a request body before the body leaves, and puts the values back in
+     * the answer. Undefined leaves every request exactly as it was written.
+     */
+    privacy: () => PrivacyService | undefined;
+    /**
+     * The group each conversation routes through, when this composition keeps
+     * them. Undefined routes every conversation through the catalog's own first
+     * offering, which is what a fresh profile wants anyway.
+     */
+    groups?: () => NearTokenGroupPreferences | undefined;
 }
 /** The NearToken provider adapter. */
 export declare class NearTokenAdapter extends LlmAdapter {
@@ -62,8 +76,12 @@ export declare class NearTokenAdapter extends LlmAdapter {
     };
     /**
      * Advertise the visible (group, model) routes as the provider catalog.
+     *
+     * The name is the picker's capitalized spelling plus the provider suffix,
+     * and the order is model-major: every group's take on one model sits together,
+     * which is how a human picks one.
      * @param provider - the route this adapter registered.
-     * @returns one model entry per group offering, in endpoint order.
+     * @returns one model entry per advertised model, sorted by model then group.
      */
     listModels(provider: string): Promise<readonly LlmModelInfo[]>;
     /**

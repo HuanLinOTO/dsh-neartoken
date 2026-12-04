@@ -15,6 +15,7 @@
 import {
   errorChain, isContextWindowExceededError, isQuotaExceededError, LlmError, ProviderRequestId,
 } from '@deepseek-ai/dsh-llm'
+import type { BuiltinLlmFailureCode } from '@deepseek-ai/dsh-llm'
 import { parseJsonObject } from './sse.ts'
 
 /**
@@ -113,7 +114,7 @@ export function gatewayError(body: string, status: number, headers?: Headers): L
   const error = errorObjectOf(body)
   const type = typeof error?.type === 'string' ? error.type : ''
   const detail = detailOf(body)
-  let code: string
+  let code: BuiltinLlmFailureCode
   if (status === 401 || type === 'authentication_error' || type === 'permission_error') code = 'AUTH'
   else if (isQuotaExceededError(detail) || status === 402) code = 'QUOTA'
   else if (status === 429 || type === 'rate_limit_error') code = 'RATE_LIMIT'

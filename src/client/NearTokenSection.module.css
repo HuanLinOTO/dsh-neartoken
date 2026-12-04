@@ -1,4 +1,5 @@
-/* Colors resolve through `--dsw-alias-*` tokens so the page follows the theme. */
+/* Colors, radii, typography, and elevations resolve through `--dsw-*` tokens
+   so the page follows DSH's light and dark themes natively. */
 
 .section {
   display: flex;
@@ -9,122 +10,140 @@
 }
 
 .title {
-  margin: 0;
+  margin: 0 0 4px;
   font-size: 16px;
   line-height: 24px;
   font-weight: 500;
+  color: var(--dsw-alias-label-primary);
 }
 
-/* The page top: the section name beside the origin its model requests use. */
-.titleRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
-
-/* A switch write the Host refused; the menu itself stays where it was. */
-.endpointError {
-  margin-left: auto;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-state-warn-label);
-}
-
-.intro {
-  margin: 0;
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
+/* Primary settings card surface, matching DSH AccountSection and ModelsSection. */
 .card {
+  box-sizing: border-box;
   border: 0.5px solid var(--dsw-alias-settings-card-stroke);
   background: var(--dsw-alias-settings-card-fill);
   border-radius: var(--dsw-radius-xl);
-  padding: 14px 16px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.cardHead {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
+.divider {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
 
-.name {
-  font-size: 15px;
+/* --- Account identity & hero metrics ------------------------------------- */
+
+.identityRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.avatar {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-bg-module-platform);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  user-select: none;
+}
+
+.identityCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.identityHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.accountName {
+  font-size: 14px;
   line-height: 22px;
   font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .handle {
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.badge {
+.signOutBtn {
+  flex: 0 0 auto;
   margin-left: auto;
-  font-size: 12px;
-  line-height: 18px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--dsw-alias-button-elevated-fill);
-  color: var(--dsw-alias-label-secondary);
 }
 
-.badgeOn {
-  color: var(--dsw-alias-state-success-primary);
-}
-
-.facts {
+.heroMetrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
-  gap: 14px 18px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 24px;
   margin: 0;
-  padding: 12px 14px;
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-interactive-bg-hover);
 }
 
-.fact {
+.heroMetric {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
-.factLabel {
+.metricLabel {
+  margin: 0;
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
 }
 
-.factValue {
-  font-size: 15px;
-  line-height: 22px;
+.metricValue {
+  margin: 0;
+  font-size: 18px;
+  line-height: 26px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
   color: var(--dsw-alias-label-primary);
 }
 
-/* The balance sits inline with the control that re-reads it, so the fresh
-   number appears where the reader is already looking. */
 .valueRow {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.refresh {
+.iconBtn {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
   border-radius: var(--dsw-radius-sm);
@@ -133,33 +152,81 @@
   cursor: pointer;
 }
 
-.refresh:hover:not(:disabled) {
-  background: var(--dsw-alias-button-elevated-fill);
+.iconBtn:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
 
-.refresh:disabled {
-  opacity: 0.55;
+.iconBtn:disabled {
+  opacity: 0.45;
   cursor: default;
 }
 
-/* The voucher fact spans the whole facts row: group names run long, and a
-   per-group balance means nothing squeezed into one narrow grid cell. */
-.voucherFact {
-  grid-column: 1 / -1;
+.iconBtn:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spin {
+  animation: spin 900ms linear infinite;
+}
+
+/* Key-value metadata rows under hero metrics. */
+.detailList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.detailRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 24px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.detailRowTop {
+  align-items: flex-start;
+}
+
+.detailLabel {
+  margin: 0;
+  flex: 0 0 auto;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.detailValue {
+  margin: 0;
+  min-width: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
 }
 
 .voucherList {
+  margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin: 0;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .voucherRow {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 10px;
   font-size: 13px;
   line-height: 20px;
@@ -179,31 +246,46 @@
   white-space: nowrap;
 }
 
-/* No voucher: one sentence saying where free ones come from, with the site's
-   own wallet page as the only clickable part. */
 .voucherEmpty {
   margin: 0;
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: right;
   color: var(--dsw-alias-label-tertiary);
 }
 
-.invite {
-  color: var(--dsw-alias-label-primary);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+.inviteLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 2px;
+  color: var(--dsw-alias-link);
+  font-weight: 500;
+  text-decoration: none;
+  vertical-align: bottom;
 }
 
-.form {
+.inviteLink:hover {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.inviteLink:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+  border-radius: var(--dsw-radius-xs);
+}
+
+/* --- Pending authorization inset panel ----------------------------------- */
+
+.insetPanel {
+  box-sizing: border-box;
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-module-platform);
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.label {
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-secondary);
 }
 
 .codeRow {
@@ -212,20 +294,26 @@
   gap: 10px;
 }
 
+.label {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+}
+
 .code {
-  font-family: var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-family: var(--ds-font-family-code);
   font-size: 18px;
   line-height: 26px;
+  font-weight: 500;
   letter-spacing: 0.08em;
   padding: 4px 12px;
   border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-button-elevated-fill);
+  background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
   user-select: all;
 }
 
-/* The address handed over by hand: long and unbreakable, so it wraps instead
-   of pushing the card wide, and one click selects all of it. */
 .linkRow {
   display: flex;
   flex-direction: column;
@@ -241,26 +329,33 @@
 .link {
   flex: 1 1 auto;
   min-width: 0;
-  font-family: var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-family: var(--ds-font-family-code);
   font-size: 12px;
   line-height: 18px;
   word-break: break-all;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsw-alias-link);
+  text-decoration: none;
   user-select: all;
+}
+
+.link:hover {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
 }
 
 .actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
+
+/* --- Top-up inside Account card ------------------------------------------ */
 
 .topup {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-top: 2px;
+  gap: 10px;
 }
 
 .topupChips {
@@ -270,24 +365,20 @@
   gap: 8px;
 }
 
-.topupBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
 .topupChip {
+  box-sizing: border-box;
   flex: 0 0 auto;
-  min-width: 48px;
-  height: 30px;
+  min-width: 52px;
+  height: 28px;
   padding: 0 12px;
-  font-size: 13px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  border-radius: var(--dsw-radius-md);
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  background: var(--dsw-alias-button-elevated-fill);
+  border-radius: var(--dsw-radius-sm);
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  background: transparent;
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
 }
@@ -296,66 +387,606 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
+.topupChip:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
 .topupChipActive,
 .topupChipActive:hover:not(:disabled) {
   background: var(--dsw-alias-button-primary-fill);
   border-color: transparent;
-  color: var(--dsw-alias-label-primary-inverted);
+  color: var(--dsw-alias-label-primary-foreground);
+  font-weight: 500;
+}
+
+.topupBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .topupInput {
-  flex: 0 1 140px;
-  width: 140px;
-  height: 32px;
-  padding: 0 10px;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  border-radius: var(--dsw-radius-md);
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  background: var(--dsw-alias-button-elevated-fill);
+  flex: 0 1 160px;
+  width: 160px;
+}
+
+/* --- Usage card ---------------------------------------------------------- */
+
+.cardHeadRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cardTitle {
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 500;
   color: var(--dsw-alias-label-primary);
-  outline: none;
 }
 
-.topupInput:focus {
-  border-color: var(--dsw-alias-button-primary-fill);
+.usageControl {
+  flex: 0 0 auto;
 }
 
-.topupInput::placeholder {
+.usageBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tally {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* Inset chart surface: `--dsw-alias-bg-module-platform` without a double border. */
+.plotPanel {
+  --usage-plot-height: 132px;
+
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 14px 10px;
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-module-platform);
+}
+
+.plotRow {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 6px;
+}
+
+.yScale {
+  position: relative;
+  height: var(--usage-plot-height);
+  font-size: 11px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.yTick {
+  position: absolute;
+  right: 4px;
+  white-space: nowrap;
+}
+
+.plot {
+  position: relative;
+  height: var(--usage-plot-height);
+}
+
+.gridLine {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--dsw-alias-border-l2);
+}
+
+.gridBase {
+  top: auto;
+  bottom: 0;
+  background: var(--dsw-alias-border-l4);
+}
+
+.chart {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hit {
+  fill: transparent;
+  pointer-events: all;
+  transition: fill 100ms ease;
+}
+
+.hit:hover {
+  fill: var(--dsw-alias-interactive-bg-hover);
+}
+
+.axisRow {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 6px;
+}
+
+.axis {
+  position: relative;
+  height: 14px;
+  font-size: 11px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.axisLabel {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.swatch {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+}
+
+.legendName {
+  min-width: 0;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.legendCost {
+  flex: 0 0 auto;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Muted series palette readable on both light and dark module surfaces. */
+.series0 {
+  fill: #4a72a8;
+  background-color: #4a72a8;
+}
+
+.series1 {
+  fill: #6ba8d6;
+  background-color: #6ba8d6;
+}
+
+.series2 {
+  fill: #7ab893;
+  background-color: #7ab893;
+}
+
+.series3 {
+  fill: #9f8fd1;
+  background-color: #9f8fd1;
+}
+
+.series4 {
+  fill: #d9a441;
+  background-color: #d9a441;
+}
+
+.series5 {
+  fill: #8c96a6;
+  background-color: #8c96a6;
+}
+
+/* --- Endpoint & setting rows --------------------------------------------- */
+
+.settingList {
+  display: flex;
+  flex-direction: column;
+}
+
+.settingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+}
+
+.settingList .settingRow {
+  padding: 10px 0;
+}
+
+.settingList .settingRow + .settingRow {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.settingLabel {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+}
+
+/* Content-sized segmented track modeled on DSH SegmentedControl material. */
+.segmented {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-interactive-bg-hover);
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.segment {
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.segment:hover:not(:disabled) {
+  color: var(--dsw-alias-label-primary);
+}
+
+.segment:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.segment:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+.segmentOn,
+.segmentOn:hover:not(:disabled) {
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  box-shadow: var(--dsw-elevation-soft);
+}
+
+.endpointRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.endpointInput {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* --- Collapsible cards (Privacy, Whitelist, Images) ---------------------- */
+
+.cardToggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cardToggle:focus-visible,
+.chevronBtn:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.chevronBtn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin-right: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+.chevronBtn:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.countTotal {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.countDot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-label-caption);
+}
+
+.countPicked {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.chevron {
+  flex: 0 0 auto;
+  color: var(--dsw-alias-label-tertiary);
+  transition: transform 120ms ease;
+}
+
+.chevronOpen {
+  transform: rotate(180deg);
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.intro {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.notice {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-state-warn-label);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.savedText {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-state-success-primary);
+}
+
+/* --- Privacy word lists -------------------------------------------------- */
+
+.wordGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.wordField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 68px;
+  padding: 8px 10px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  line-height: 18px;
+  resize: vertical;
+}
+
+.textarea::placeholder {
   color: var(--dsw-alias-label-dimmed);
 }
 
-.metaBtn {
+.textarea:focus {
+  outline: none;
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+/* --- Model whitelist & image generation lists ---------------------------- */
+
+.searchInput {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.autosave {
   margin-left: auto;
-  padding: 1px 8px;
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-button-elevated-fill);
   color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.toolbar .savedText {
+  margin-left: auto;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.list:has(.metaEditor) {
+  max-height: 520px;
+}
+
+.modelRow,
+.imageRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 3px 8px;
+  border-radius: var(--dsw-radius-sm);
+}
+
+.modelRow:hover,
+.imageRow:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.rowCheck {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.rowCheck > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowMeta {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rowRatio {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.metaBtn {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  height: 22px;
+  padding: 0 8px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-xs);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  font: inherit;
   font-size: 11px;
   line-height: 18px;
   cursor: pointer;
 }
 
 .metaBtn:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
 
-.metaBtnOn {
-  border-color: var(--dsw-alias-button-primary-fill);
-  color: var(--dsw-alias-button-primary-fill);
+.metaBtn:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
 }
 
-/* The meta editor opens under its row across the list's whole width and paints
-   one inset surface (the same tint the facts row uses), so it never reads as
-   another list row. Every field shares one column raster: name, control, then
-   what the site declares. */
+.metaBtnOn {
+  border-color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+/* --- Model meta override inset editor ------------------------------------ */
+
 .metaEditor {
   flex: 0 0 auto;
   margin: 4px 0 6px;
   padding: 12px 14px;
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-interactive-bg-hover);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-module-platform);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -371,7 +1002,7 @@
 .metaTitle {
   font-size: 13px;
   line-height: 20px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--dsw-alias-label-primary);
 }
 
@@ -383,7 +1014,7 @@
 
 .metaField {
   display: grid;
-  grid-template-columns: 132px 132px minmax(0, 1fr);
+  grid-template-columns: 128px 136px minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   font-size: 13px;
@@ -400,26 +1031,25 @@
   width: 100%;
   height: 30px;
   padding: 0 10px;
-  font-family: inherit;
+  font: inherit;
   font-size: 13px;
+  line-height: 20px;
   font-variant-numeric: tabular-nums;
   border-radius: var(--dsw-radius-sm);
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  background: var(--dsw-alias-button-elevated-fill);
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
   outline: none;
 }
 
 .metaInput:focus {
-  border-color: var(--dsw-alias-button-primary-fill);
+  border-color: var(--dsw-alias-state-business-primary);
 }
 
 .metaInput::placeholder {
   color: var(--dsw-alias-label-dimmed);
 }
 
-/* The site's own declaration stays on the control's line: the number is what
-   the reader compares against while typing into the box beside it. */
 .metaHint {
   min-width: 0;
   font-size: 12px;
@@ -431,23 +1061,14 @@
 .metaChecks {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 16px;
 }
 
 .metaCheck {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--dsw-alias-label-primary);
-  cursor: pointer;
+  font-size: 13px;
+  line-height: 20px;
 }
 
-.metaCheck input {
-  margin: 0;
-  accent-color: var(--dsw-alias-button-primary-fill);
-}
-
-/* In-panel actions sit one size below page-level buttons. */
 .metaActions {
   display: flex;
   align-items: center;
@@ -455,176 +1076,31 @@
   margin-top: 2px;
 }
 
-.metaActions .button {
-  height: 28px;
-  padding: 0 12px;
-  font-size: 13px;
-}
+/* --- Group hover card (elevated surface: border 0 + elevation shadow) ---- */
 
-.button {
-  flex: 0 0 auto;
-  height: 32px;
-  padding: 0 14px;
-  font-size: 14px;
-  white-space: nowrap;
-  border-radius: var(--dsw-radius-md);
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  background: var(--dsw-alias-button-elevated-fill);
-  color: var(--dsw-alias-label-primary);
-  cursor: pointer;
-}
-
-.buttonPrimary {
-  background: var(--dsw-alias-button-primary-fill);
-  border-color: transparent;
-  color: var(--dsw-alias-label-primary-inverted);
-}
-
-/* An action that rides in a card's head row: one size below the page's buttons,
-   so the row still reads as a heading. */
-.buttonSmall {
-  height: 26px;
-  padding: 0 10px;
-  font-size: 12px;
-}
-
-.button:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-.notice {
-  margin: 0;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-state-warn-label);
-  /* A failure arrives whole — stack and cause chain — so its line breaks are
-     part of the message, not whitespace to collapse. */
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.hint {
-  margin: 0;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-/* The whitelist: a searchable list of catalog models, capped so a site with
-   hundreds of models cannot push the rest of the page off screen. */
-.search {
-  height: 32px;
-  padding: 0 10px;
-  font-size: 14px;
-  border-radius: var(--dsw-radius-md);
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  background: var(--dsw-alias-button-elevated-fill);
-  color: var(--dsw-alias-label-primary);
-}
-
-.search::placeholder {
-  color: var(--dsw-alias-label-dimmed);
-}
-
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-/* The save is automatic, so this only reports what happened. */
-.autosave {
-  margin-left: auto;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.list {
-  display: flex;
-  flex-direction: column;
-  max-height: 320px;
-  overflow-y: auto;
-  padding: 4px;
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  border-radius: var(--dsw-radius-md);
-}
-
-/* The open editor needs its whole height inside the scrolling list, or it opens
-   half-clipped at the bottom. */
-.list:has(.metaEditor) {
-  max-height: 520px;
-}
-
-.row {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 4px 6px;
-  border-radius: var(--dsw-radius-sm);
-  font-size: 13px;
-  line-height: 20px;
-  cursor: pointer;
-}
-
-.row:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.row input {
-  align-self: center;
-  accent-color: var(--dsw-alias-button-primary-fill);
-}
-
-.rowName {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--dsw-alias-label-primary);
-}
-
-.rowMeta {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: baseline;
-  gap: 8px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.rowRatio {
-  color: var(--dsw-alias-label-secondary);
-}
-
-/* The row's group detail. Fixed-positioned because the list scrolls and would
-   clip an in-flow panel; it never takes pointer events, so hovering the row
-   stays the only way to keep it open. */
 .tip {
   position: fixed;
   z-index: 40;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   width: 280px;
   max-height: 240px;
   overflow-y: auto;
   padding: 8px 10px;
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border: 0;
   border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-settings-card-fill);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 14%);
+  background: var(--dsw-alias-bg-layer-2);
+  box-shadow: var(--dsw-elevation-panel);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   pointer-events: none;
   font-size: 12px;
   line-height: 18px;
 }
 
 .tipTitle {
+  font-weight: 500;
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -649,319 +1125,57 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The picture models' group picker: one row per model, the group beside it. */
-.select {
-  margin-left: auto;
-  max-width: 60%;
-  padding: 2px 6px;
-  border: 1px solid var(--dsw-color-border-subtle, rgb(0 0 0 / 12%));
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 12px;
-}
 
-.select:disabled {
-  opacity: 0.5;
-}
-/* A collapsible card: the whole header row is the toggle, so the count stays
-   readable while the body is folded away. */
-.cardToggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
+/* --- Image model group select -------------------------------------------- */
 
-.cardToggle:hover .name {
+.selectInput {
+  box-sizing: border-box;
+  flex: 0 1 200px;
+  max-width: 220px;
+  height: 28px;
+  padding: 0 28px 0 8px;
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-sm);
+  background-color: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
-}
-
-/* Counts read as one quiet line: the totals in the label tone, the selected
-   number in the accent tone, both on tabular figures so they do not jitter. */
-.count {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
+  font: inherit;
   font-size: 12px;
   line-height: 18px;
-  font-variant-numeric: tabular-nums;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.countDot {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: var(--dsw-alias-label-dimmed);
-}
-
-.countPicked {
-  color: var(--dsw-alias-label-secondary);
-}
-
-.chevron {
-  flex: 0 0 auto;
-  color: var(--dsw-alias-label-tertiary);
-  transition: transform 120ms ease;
-}
-
-.chevronOpen {
-  transform: rotate(180deg);
-}
-
-/* The custom-endpoint address: a row of its own under the origin switch, so the
-   address has the width a URL needs instead of squeezing the switch. */
-.endpointRow {
-  display: flex;
-  flex-basis: 100%;
-  align-items: center;
-  gap: 8px;
-}
-
-.endpointInput {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 26px;
-  padding: 0 8px;
-  font-size: 12px;
-  border-radius: var(--dsw-radius-md);
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  background: var(--dsw-alias-button-elevated-fill);
-  color: var(--dsw-alias-label-primary);
-}
-
-.endpointInput::placeholder {
-  color: var(--dsw-alias-label-dimmed);
-}
-
-/* The usage window switch: three labels, the one on screen filled. */
-.segmented {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-}
-
-.segment {
-  height: 26px;
-  padding: 0 10px;
-  font-size: 12px;
-  border-radius: var(--dsw-radius-md);
-  border: 0.5px solid transparent;
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%2381858C' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 12px 12px;
   cursor: pointer;
-  /* The endpoint menu: the filled cell moves on the click, not on the answer. */
-  transition: background-color 120ms ease, color 120ms ease;
 }
 
-.segment:hover {
-  color: var(--dsw-alias-label-primary);
+.selectInput:focus {
+  outline: none;
+  border-color: var(--dsw-alias-state-business-primary);
 }
 
-.segment:disabled {
-  opacity: 0.55;
+.selectInput:disabled {
+  opacity: 0.45;
   cursor: default;
 }
 
-.segmentOn,
-.segmentOn:hover {
-  background: var(--dsw-alias-button-elevated-fill);
-  border-color: var(--dsw-alias-settings-card-stroke);
-  color: var(--dsw-alias-label-primary);
+@media (prefers-reduced-motion: reduce) {
+  .chevron,
+  .segment,
+  .hit,
+  .spin {
+    transition: none;
+    animation: none;
+  }
 }
 
-/* The spend figure carries the balance it was drawn from, one size quieter. */
-.tally {
-  margin-left: 4px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--dsw-alias-label-tertiary);
+@media (max-width: 520px) {
+  .wordGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .metaField {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
 }
-
-/* The plot's inset panel: one surface shade below the card's own, so the
-   drawing reads as a well rather than as another card. */
-.plotPanel {
-  --usage-plot-height: 132px;
-
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 12px 8px;
-  border-radius: 10px;
-  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-/* The money scale and the plot share one row of the same height, so a mark and
-   its grid line meet without either measuring the other. */
-.plotRow {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  gap: 6px;
-}
-
-.yScale {
-  position: relative;
-  height: var(--usage-plot-height);
-  font-size: 11px;
-  line-height: 14px;
-  font-variant-numeric: tabular-nums;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-/* Marks sit at percentages of the plot's height; the caller says which. */
-.yTick {
-  position: absolute;
-  right: 4px;
-  white-space: nowrap;
-}
-
-.plot {
-  position: relative;
-  height: var(--usage-plot-height);
-}
-
-/* Horizontal rules behind the bands: the areas carry the data, the grid only
-   helps read it. The zero rule is a shade firmer than the rest. */
-.gridLine {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: var(--dsw-alias-settings-card-stroke);
-}
-
-.gridBase {
-  top: auto;
-  bottom: 0;
-  background: var(--dsw-alias-label-tertiary);
-}
-
-/* A fixed viewBox stretched to the plot: the bands keep their proportions while
-   the width follows the settings pane. */
-.chart {
-  position: absolute;
-  inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-/* One invisible column per bucket, so each bucket answers with its own hint. */
-.hit {
-  fill: transparent;
-  pointer-events: all;
-}
-
-/* The time axis is HTML: text inside a stretched viewBox would smear. It repeats
-   the scale's 44px column, so labels line up with the plot and never with the
-   money marks. */
-.axisRow {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  gap: 6px;
-}
-
-.axis {
-  position: relative;
-  height: 14px;
-  font-size: 11px;
-  line-height: 14px;
-  font-variant-numeric: tabular-nums;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-/* Placed by the caller: centred on its bucket, or hugging an edge. */
-.axisLabel {
-  position: absolute;
-  top: 0;
-  white-space: nowrap;
-}
-
-/* Model names run long, so the legend wraps and every name shortens inside its
-   own item instead of pushing its money out of view. */
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 16px;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-secondary);
-}
-
-.legendItem {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.swatch {
-  flex: 0 0 auto;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-}
-
-.legendName {
-  min-width: 0;
-  max-width: 150px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Each model's money, repeated from the stack: dim, so the name leads. */
-.legendCost {
-  flex: 0 0 auto;
-  color: var(--dsw-alias-label-tertiary);
-  font-variant-numeric: tabular-nums;
-}
-
-/* One fill per band, muted on purpose: these are areas, not callouts, and they
-   have to stay separable on both the light and the dark surface. The legend's
-   swatch reads the same tone through its background, so a series is defined in
-   exactly one place; the last tone is the folded "other" band. */
-.series0 {
-  fill: #3d5a80;
-  background-color: #3d5a80;
-}
-
-.series1 {
-  fill: #7fb2d9;
-  background-color: #7fb2d9;
-}
-
-.series2 {
-  fill: #9fc4a8;
-  background-color: #9fc4a8;
-}
-
-.series3 {
-  fill: #a89bd1;
-  background-color: #a89bd1;
-}
-
-.series4 {
-  fill: #d9a441;
-  background-color: #d9a441;
-}
-
-.series5 {
-  fill: #98a2b3;
-  background-color: #98a2b3;
-}
-

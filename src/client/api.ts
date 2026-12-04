@@ -5,13 +5,15 @@
  * @module
  */
 import {
-  AUTHORIZE_PATH, CANCEL_PATH, GUARD_PATH, IMAGES_PATH, LINK_PATH, LOGOUT_PATH, MODELS_PATH, OPEN_PATH, REFRESH_PATH,
-  STATUS_PATH, TOPUP_PATH, USAGE_PATH,
+  AUTHORIZE_PATH, CANCEL_PATH, GROUP_PATH, GUARD_PATH, IMAGES_PATH, LINK_PATH, LOGOUT_PATH, MODELS_PATH, OPEN_PATH,
+  PRIVACY_PATH, REFRESH_PATH, STATUS_PATH, TOPUP_PATH, USAGE_PATH,
 } from '../protocol.ts'
+import { adoptPrivacyState } from './privacy.ts'
 import type {
-  BeginAuthorizationOutcome, NearTokenAuthorizeRequest, NearTokenGuardPatch, NearTokenGuardState, NearTokenImagesPatch,
-  NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelsPatch, NearTokenModelsState,
-  NearTokenStatus, NearTokenTopupInfo, NearTokenUsageRange, NearTokenUsageState,
+  BeginAuthorizationOutcome, NearTokenAuthorizeRequest, NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardPatch,
+  NearTokenGuardState, NearTokenImagesPatch, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState,
+  NearTokenModelsPatch, NearTokenModelsState,
+  NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenStatus, NearTokenTopupInfo, NearTokenUsageRange, NearTokenUsageState,
 } from '../protocol.ts'
 
 /**
@@ -93,6 +95,17 @@ export interface NearTokenApi {
    * @param patch - the fields to store.
    */
   saveLink(patch: NearTokenLinkPatch): Promise<void>
+  /**
+   * Read one conversation's group for one model, with every group it offers.
+   * @param sessionId - the conversation the model menu belongs to.
+   * @param model - the bare model name in use.
+   */
+  group(sessionId: string, model: string): Promise<NearTokenGroupState>
+  /**
+   * Store one conversation's group choice.
+   * @param patch - the conversation, the model, and the group to route through.
+   */
+  saveGroup(patch: NearTokenGroupPatch): Promise<void>
   /** Read the anti-degradation switch. */
   guard(): Promise<NearTokenGuardState>
   /**
@@ -100,7 +113,19 @@ export interface NearTokenApi {
    * @param enabled - whether a Gemini-4 request body is rewritten in Chinese.
    */
   saveGuard(enabled: boolean): Promise<void>
+  /**
+   * Read the masking switch, its rule buckets, and what one conversation sent masked.
+   * @param sessionId - the conversation on screen, when the page knows one.
+   */
+  privacy(sessionId: string | undefined): Promise<NearTokenPrivacyState>
+  /**
+   * Store the masking fields the page moved; an absent field keeps its stored value.
+   * @param patch - the fields to store.
+   */
+  savePrivacy(patch: NearTokenPrivacyPatch): Promise<void>
 }
+
+
 
 /**
  * Read one JSON answer, turning an HTTP refusal into a thrown error.
@@ -239,6 +264,18 @@ export function createNearTokenApi(fetcher: Fetch = (input, init) => fetch(input
       })
       if (!response.ok) throw await failureOf(response)
     },
+    async group(sessionId, model) {
+      const query = `?session=${encodeURIComponent(sessionId)}&model=${encodeURIComponent(model)}`
+      return await jsonOf<NearTokenGroupState>(await fetcher(`${GROUP_PATH}${query}`, { headers: { accept: 'application/json' } }))
+    },
+    async saveGroup(patch) {
+      const response = await fetcher(GROUP_PATH, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(patch satisfies NearTokenGroupPatch),
+      })
+      if (!response.ok) throw await failureOf(response)
+    },
     async guard() {
       return await jsonOf<NearTokenGuardState>(await fetcher(GUARD_PATH, { headers: { accept: 'application/json' } }))
     },
@@ -247,6 +284,24 @@ export function createNearTokenApi(fetcher: Fetch = (input, init) => fetch(input
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ enabled } satisfies NearTokenGuardPatch),
+      })
+      if (!response.ok) throw await failureOf(response)
+    },
+    async privacy(sessionId) {
+      const query = sessionId === undefined ? '' : `?session=${encodeURIComponent(sessionId)}`
+      const state = await jsonOf<NearTokenPrivacyState>(
+        await fetcher(`${PRIVACY_PATH}${query}`, { headers: { accept: 'application/json' } }),
+      )
+      // Every read refreshes what the text rules draw with, so one page visit
+      // keeps the marks in step with the Host's own answer.
+      adoptPrivacyState(state)
+      return state
+    },
+    async savePrivacy(patch) {
+      const response = await fetcher(PRIVACY_PATH, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(patch),
       })
       if (!response.ok) throw await failureOf(response)
     },

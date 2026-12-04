@@ -66,7 +66,7 @@ describe('inlineImages', () => {
   }
 
   it('asks the store for a request version inside the configured bounds', async () => {
-    const targets: Array<{ width: number; height: number; maxBytes: number }> = []
+    const targets: Array<{ width: number; height: number; maxImageBytes: number; imageTargetBytes: number }> = []
     const attachments: ImageSource = {
       readImage: async () => ({ data: new Uint8Array([9]) }),
       readImageRequest: async (_ref, target) => {
@@ -76,12 +76,12 @@ describe('inlineImages', () => {
     }
     const images = await inlineImages(attachments, sized(4096, 2048), undefined, { maxEdge: 2048, maxBytes: 1_000 })
     // The long edge is what a visual encoder resamples by, so the short edge follows it.
-    expect(targets).toEqual([{ width: 2048, height: 1024, maxBytes: 1_000 }])
+    expect(targets).toEqual([{ width: 2048, height: 1024, maxImageBytes: 1_000, imageTargetBytes: 1_000 }])
     expect(images.get('sha256:abc')).toEqual({ mediaType: 'image/jpeg', data: 'AQID' })
   })
 
   it('keeps an image already inside the bounds at its own size', async () => {
-    const targets: Array<{ width: number; height: number }> = []
+    const targets: Array<{ width: number; height: number; maxImageBytes: number; imageTargetBytes: number }> = []
     const attachments: ImageSource = {
       readImage: async () => ({ data: new Uint8Array([9]) }),
       readImageRequest: async (_ref, target) => {
@@ -90,7 +90,7 @@ describe('inlineImages', () => {
       },
     }
     await inlineImages(attachments, sized(800, 600), undefined, { maxEdge: 2048, maxBytes: 1_000 })
-    expect(targets).toEqual([{ width: 800, height: 600, maxBytes: 1_000 }])
+    expect(targets).toEqual([{ width: 800, height: 600, maxImageBytes: 1_000, imageTargetBytes: 1_000 }])
   })
 
   it('sends the normalized original when the store has no request projection', async () => {

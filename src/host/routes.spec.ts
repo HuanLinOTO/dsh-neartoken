@@ -8,7 +8,7 @@
  * itself, so the Host does it — and only ever for its own pending address.
  */
 import { describe, expect, it } from 'vitest'
-import type { Context } from '@deepseek-ai/cordis'
+import { Context, Service } from '@deepseek-ai/cordis'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   AUTHORIZE_PATH, GUARD_PATH, IMAGES_PATH, LINK_PATH, MODELS_PATH, OPEN_PATH, REFRESH_PATH, STATUS_PATH, TOPUP_PATH,
@@ -16,7 +16,7 @@ import {
 } from '../protocol.ts'
 import type {
   NearTokenGuardState, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelsState,
-  NearTokenStatus, NearTokenUsageState,
+  NearTokenPrivacyState, NearTokenStatus, NearTokenUsageState,
 } from '../protocol.ts'
 import { registerNearTokenRoutes } from './routes.ts'
 import { NearTokenTopupError, type NearTokenTopupInfo } from './topup.ts'
@@ -44,10 +44,23 @@ const LINK: NearTokenLinkState = {
   directBaseURL: 'https://direct.site.example',
   custom: false,
   customBaseURL: '',
+  customSwitch: true,
 }
 
 /** The anti-degradation switch the guard route answers. */
 const GUARD: NearTokenGuardState = { enabled: false }
+
+/** The masking state the privacy route answers. */
+const PRIVACY: NearTokenPrivacyState = {
+  enabled: true,
+  secrets: true,
+  personal: true,
+  paths: false,
+  words: [],
+  allow: [],
+  total: 3,
+  byKind: { EMAIL: 3 },
+}
 
 /** The usage window the usage route answers. */
 const USAGE: NearTokenUsageState = {
@@ -110,6 +123,7 @@ function routesOver(deps: Partial<NearTokenRouteDeps> = {}): {
   const ctx = {
     effect: (register: () => unknown) => register(),
     get: () => undefined,
+    inject: () => {},
     webServer: {
       register(route: { path: string; handler: (req: IncomingMessage, res: ServerResponse) => Promise<void> }) {
         handlers.set(route.path, route.handler)
@@ -128,6 +142,10 @@ function routesOver(deps: Partial<NearTokenRouteDeps> = {}): {
     saveLink: async (patch) => { linkSaves.push(patch) },
     guard: () => GUARD,
     saveGuard: async (enabled) => { guardSaves.push(enabled) },
+    group: async (session, model) => ({ session, model, group: 'default', chosen: false, groups: ['default'] }),
+    saveGroup: async () => undefined,
+    privacy: () => PRIVACY,
+    savePrivacy: async () => undefined,
     usage: async (range) => ({ ...USAGE, range }),
     topupInfo: async () => OFFER,
     createTopup: async () => ({ tradeNo: 'DSH1NOA1', payUrl: '/dsh/pay?trade_no=DSH1NOA1&sig=s' }),
@@ -367,6 +385,13 @@ describe('the link route', () => {
     expect(linkSaves).toEqual([{ custom: true, endpoint: 'https://api.example/v1' }])
   })
 
+  it('forwards the seat custom-endpoint switch the settings page moved', async () => {
+    const { answer, linkSaves } = routesOver()
+    const { status } = await answer(LINK_PATH, request('POST', JSON.stringify({ customSwitch: false })))
+    expect(status).toBe(200)
+    expect(linkSaves).toEqual([{ customSwitch: false }])
+  })
+
   it('keeps the fields a patch leaves out untouched', async () => {
     const { answer, linkSaves } = routesOver()
     await answer(LINK_PATH, request('POST', JSON.stringify({ custom: false })))
@@ -468,6 +493,7 @@ describe('the same-origin fence', () => {
     const ctx = {
       effect: (register: () => unknown) => register(),
       get: () => connection,
+      inject: () => {},
       webServer: {
         register(route: { path: string; handler: (req: IncomingMessage, res: ServerResponse) => Promise<void> }) {
           handlers.set(route.path, route.handler)
@@ -487,6 +513,10 @@ describe('the same-origin fence', () => {
       saveLink: async () => undefined,
       guard: () => GUARD,
       saveGuard: async () => undefined,
+    group: async (session, model) => ({ session, model, group: 'default', chosen: false, groups: ['default'] }),
+    saveGroup: async () => undefined,
+      privacy: () => PRIVACY,
+      savePrivacy: async () => undefined,
       usage: async () => USAGE,
       topupInfo: async () => OFFER,
       createTopup: async () => ({ tradeNo: 'DSH1NOA1', payUrl: '/dsh/pay?trade_no=DSH1NOA1&sig=s' }),
@@ -753,5 +783,95 @@ describe('a route whose handler throws', () => {
     })
     const { body } = await answer(STATUS_PATH, request('GET'))
     expect(JSON.parse(body).message).toBe('the account refused')
+  })
+})
+
+/**
+ * The 0.2.3-alpha.3 Host splits connection's credential check into the
+ * `connection.authentication` sub-service, and cordis resolves a member read
+ * against the inject declaration of the context that read the service. This
+ * boots the real cordis with that topology and drives the link route through
+ * it: a fence read from the bare route scope used to throw on every request,
+ * so each switch answered as a published failure instead of storing.
+ */
+describe('the fence against a Host carrying connection.authentication', () => {
+  /** The sub-service the newer Host provides; consumers declare it in inject. */
+  class Authentication extends Service {
+    constructor(ctx: Context) { super(ctx, 'connection.authentication') }
+    authenticate(): { peer: unknown } { return { peer: { id: 'browser' } } }
+  }
+
+  /** The connection service whose admit reads the sub-service through its ctx. */
+  class Connection extends Service {
+    private readonly authentication: { authenticate(): { peer: unknown } }
+    constructor(ctx: Context) {
+      super(ctx, 'connection')
+      this.authentication = (ctx as Context & Record<'connection.authentication', { authenticate(): { peer: unknown } }>)['connection.authentication']
+    }
+    admit(): { peer: unknown } | { rejection: 401 | 403 | 409 } { return this.authentication.authenticate() }
+  }
+
+  /**
+   * Register the routes over a real cordis root carrying the newer topology.
+   * @param linkSaves - collects what the link route stores.
+   * @returns the registered handler of the link path.
+   */
+  async function routesOverSubService(linkSaves: NearTokenLinkPatch[]): Promise<(req: IncomingMessage, res: ServerResponse) => Promise<void>> {
+    const root = new Context()
+    const handlers = new Map<string, (req: IncomingMessage, res: ServerResponse) => Promise<void>>()
+    root.provide('webServer', {
+      register(route: { path: string; handler: (req: IncomingMessage, res: ServerResponse) => Promise<void> }) {
+        handlers.set(route.path, route.handler)
+        return () => { handlers.delete(route.path) }
+      },
+    })
+    root.plugin({
+      apply(ctx: Context) {
+        new Authentication(ctx)
+        ctx.inject(['connection.authentication'], (scope: Context) => { new Connection(scope) })
+      },
+    })
+    registerNearTokenRoutes(root, {
+      account: {} as NearTokenAccount,
+      onDisconnect: () => {},
+      models: async () => STATE,
+      saveModels: async () => {},
+      images: async () => IMAGES,
+      saveImages: async () => undefined,
+      link: () => LINK,
+      saveLink: async (patch) => { linkSaves.push(patch) },
+      guard: () => GUARD,
+      saveGuard: async () => {},
+    group: async (session, model) => ({ session, model, group: 'default', chosen: false, groups: ['default'] }),
+    saveGroup: async () => undefined,
+      privacy: () => PRIVACY,
+      savePrivacy: async () => {},
+      usage: async (range) => ({ ...USAGE, range }),
+      topupInfo: async () => OFFER,
+      createTopup: async () => ({ tradeNo: 'DSH1NOA1', payUrl: '/dsh/pay?trade_no=DSH1NOA1' }),
+      baseURL: () => 'https://site.example',
+      openInBrowser: async () => {},
+    })
+    // The inject scope binds once the services settle; a request the fence
+    // answers before that is a refusal, not a crash.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const handler = handlers.get(LINK_PATH)
+    expect(handler).toBeDefined()
+    return handler!
+  }
+
+  it('stores a switch posted through the scope that declares the sub-service', async () => {
+    const linkSaves: NearTokenLinkPatch[] = []
+    const handler = await routesOverSubService(linkSaves)
+    const answer: Answer = { status: 0, headers: {}, body: '' }
+    const res = {
+      statusCode: 0,
+      setHeader(name: string, value: string) { answer.headers[name] = value },
+      end(chunk?: string) { answer.status = res.statusCode; answer.body = chunk ?? '' },
+    } as unknown as ServerResponse
+    await handler(request('POST', JSON.stringify({ direct: true })), res)
+    expect(answer.status).toBe(200)
+    expect(JSON.parse(answer.body)).toEqual({ ok: true })
+    expect(linkSaves).toEqual([{ direct: true }])
   })
 })

@@ -2,6 +2,7 @@
   "extends": "./tsconfig.base.json",
   "include": [
     "src/protocol.ts",
+    "src/privacy",
     "src/css-modules.d.ts",
     "src/client"
   ]

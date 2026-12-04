@@ -79,7 +79,7 @@ export interface ImageSource {
    */
   readImageRequest?(
     attachment: ImageReference,
-    target: { width: number; height: number; maxBytes: number },
+    target: { width: number; height: number; maxImageBytes: number; imageTargetBytes: number },
     signal?: AbortSignal,
   ): Promise<{ data: Uint8Array; mediaType: string }>
 }
@@ -116,16 +116,17 @@ export function imagesIn(content: readonly unknown[], images: WireImages): WireI
 function requestTargetOf(
   reference: ImageReference,
   policy: ImageRequestPolicy,
-): { width: number; height: number; maxBytes: number } {
+): { width: number; height: number; maxImageBytes: number; imageTargetBytes: number } {
   const longEdge = Math.max(reference.width, reference.height)
   if (longEdge <= policy.maxEdge) {
-    return { width: reference.width, height: reference.height, maxBytes: policy.maxBytes }
+    return { width: reference.width, height: reference.height, maxImageBytes: policy.maxBytes, imageTargetBytes: policy.maxBytes }
   }
   const scale = policy.maxEdge / longEdge
   return {
     width: Math.max(1, Math.floor(reference.width * scale)),
     height: Math.max(1, Math.floor(reference.height * scale)),
-    maxBytes: policy.maxBytes,
+    maxImageBytes: policy.maxBytes,
+    imageTargetBytes: policy.maxBytes,
   }
 }
 
@@ -173,10 +174,10 @@ async function requestBytes(
     const stored = await source.readImage(reference, signal)
     return { data: stored.data, mediaType: reference.mediaType }
   } catch (error: unknown) {
-    throw new LlmError(
-      `cannot read attachment "${reference.attachmentId}" for this request: ${error instanceof Error ? error.message : String(error)}`,
-      'ATTACHMENT_UNREADABLE',
-    )
+    throw LlmError.fromFailure({
+      message: `cannot read attachment "${reference.attachmentId}" for this request: ${error instanceof Error ? error.message : String(error)}`,
+      code: 'ATTACHMENT_UNREADABLE',
+    })
   }
 }
 
@@ -209,10 +210,10 @@ export async function inlineImages(
   }
   if (references.length === 0) return new Map()
   if (attachments === undefined) {
-    throw new LlmError(
-      'this request carries an image but no attachment service is mounted, so the bytes cannot be read',
-      'ATTACHMENTS_UNAVAILABLE',
-    )
+    throw LlmError.fromFailure({
+      message: 'this request carries an image but no attachment service is mounted, so the bytes cannot be read',
+      code: 'ATTACHMENTS_UNAVAILABLE',
+    })
   }
   const images = new Map<string, WireImage>()
   for (const reference of references) {

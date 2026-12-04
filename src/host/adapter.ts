@@ -22,8 +22,11 @@ import type {
 } from '@deepseek-ai/dsh-llm'
 import type { NearTokenRoute } from './pricing.ts'
 import {
-  contextWindowOf, defaultReasoningLevel, inputModalitiesOf, maxTokensOf, reasoningLevelLabel, reasoningLevels,
+  contextWindowOf, defaultReasoningLevel, inputModalitiesOf, maxTokensOf, reasoningLevels,
 } from './model-caps.ts'
+import { displayModelName, foldRoutes, groupLabel, groupRatioLabel } from './chat-select.ts'
+import type { NearTokenGroupPreferences } from './group-preference.ts'
+import { effortLabel, modelDescription } from './model-labels.ts'
 import type { ModalitySources, ReasoningSources } from './model-caps.ts'
 import { translateGuidance } from './anti-degrade.ts'
 import { isGemini4 } from '../protocol.ts'
@@ -34,6 +37,7 @@ import { transportFailure } from './wire-error.ts'
 import { inlineImages } from './wire-images.ts'
 import type { ImageRequestPolicy } from './wire-images.ts'
 import type { ImageSource } from './wire-images.ts'
+import type { PrivacyService } from './privacy/service.ts'
 import { sessionKeyOf } from './session-key.ts'
 import { selectedRoutes } from './whitelist.ts'
 
@@ -107,7 +111,9 @@ function reasoningOf(sources: ReasoningSources): LlmModelReasoningInfo | undefin
   return {
     efforts: levels.map(level => ({
       id: brandString<ReasoningEffortId>(level),
-      name: reasoningLevelLabel(level),
+      // The selector reads in the App's language; the id stays the site's level
+      // name, which is what the request body carries.
+      name: effortLabel(level),
     })),
     defaultEffort: brandString<ReasoningEffortId>(defaultReasoningLevel(levels)),
   }
@@ -140,6 +146,18 @@ export interface NearTokenDeps {
   imagePolicy: () => ImageRequestPolicy
   /** Whether the anti-degradation switch is on; a Gemini-4 body is then rewritten in Chinese. */
   antiDegrade: () => boolean
+  /**
+   * The privacy feature, when this composition has one: it masks the private
+   * spans of a request body before the body leaves, and puts the values back in
+   * the answer. Undefined leaves every request exactly as it was written.
+   */
+  privacy: () => PrivacyService | undefined
+  /**
+   * The group each conversation routes through, when this composition keeps
+   * them. Undefined routes every conversation through the catalog's own first
+   * offering, which is what a fresh profile wants anyway.
+   */
+  groups?: () => NearTokenGroupPreferences | undefined
 }
 
 
@@ -162,23 +180,41 @@ export class NearTokenAdapter extends LlmAdapter {
 
   /**
    * Advertise the visible (group, model) routes as the provider catalog.
+   *
+   * The name is the picker's capitalized spelling plus the provider suffix,
+   * and the order is model-major: every group's take on one model sits together,
+   * which is how a human picks one.
    * @param provider - the route this adapter registered.
-   * @returns one model entry per group offering, in endpoint order.
+   * @returns one model entry per advertised model, sorted by model then group.
    */
   override async listModels(provider: string): Promise<readonly LlmModelInfo[]> {
+    // One row per model. A model's groups are routing choices this adapter
+    // resolves per conversation (see group-preference.ts), not part of the
+    // model's identity, so listing the same model once per group would offer
+    // the human rows that differ only in how they bill.
     const routes = selectedRoutes(await this.deps.routes(), this.deps.enabled())
-    return routes.map(route => ({
-      provider,
-      id: route.id,
-      name: route.name,
-      description: route.description,
-      inputModalities: modalitiesOf({
-        ...route.input === undefined ? {} : { reported: route.input },
-        ...this.deps.modelOverride(route.model)?.input === undefined
-          ? {}
-          : { declared: this.deps.modelOverride(route.model)?.input },
-      }),
-    }))
+    const byRouteId = new Map(routes.map(route => [route.id, route]))
+    return foldRoutes(routes).flatMap((row) => {
+      // The site's own first offering stands for the model: the name and the
+      // caption must not move between two catalog reads, and the site orders a
+      // model's groups by its own preference.
+      const variant = row.variants[0]
+      const route = variant === undefined ? undefined : byRouteId.get(variant.routeId)
+      if (variant === undefined || route === undefined) return []
+      const caption = [groupLabel(variant.group), groupRatioLabel(variant.ratio)]
+        .filter((part): part is string => part !== undefined)
+      const override = this.deps.modelOverride(row.model)
+      return [{
+        provider,
+        id: row.model,
+        name: `${displayModelName(row.model)} @ ${NEARTOKEN_PROVIDER_NAME}`,
+        ...caption.length === 0 ? {} : { description: caption.join(' · ') },
+        inputModalities: modalitiesOf({
+          ...route.input === undefined ? {} : { reported: route.input },
+          ...override?.input === undefined ? {} : { declared: override.input },
+        }),
+      }]
+    })
   }
 
   /**
@@ -190,8 +226,13 @@ export class NearTokenAdapter extends LlmAdapter {
   override async resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
     // The same filter as the catalog: a hidden model has no metadata here either.
     const routes = selectedRoutes(await this.deps.routes(), this.deps.enabled())
-    const route = routes.find(entry => entry.id === model)
-    const bare = route?.model ?? decodeRoute(model).model
+    // The catalog lists bare model names, so a model's facts come from the
+    // offering that stands for it. An id that still names a group (one a
+    // session stored before the catalog folded) keeps that offering's facts.
+    const { model: bare, group: inline } = decodeRoute(model)
+    const offerings = routes.filter(entry => entry.model === bare)
+    const route = (inline === undefined ? undefined : offerings.find(entry => entry.group === inline))
+      ?? offerings[0]
     const override = this.deps.modelOverride(bare)
     const reasoning = reasoningOf({
       ...route?.reasoning === undefined ? {} : { reported: route.reasoning },
@@ -215,13 +256,16 @@ export class NearTokenAdapter extends LlmAdapter {
     if (route === undefined) {
       // An unlisted id (or one from a stale catalog) still routes: the harness
       // contract keeps this query advisory.
-      return { provider, id: model, name: model, ...facts }
+      return { provider, id: model, name: bare, ...facts }
     }
     return {
       provider,
-      id: route.id,
-      name: route.name,
-      description: route.description,
+      // The id echoes the caller's, not the offering's: the catalog ids a
+      // session stores are bare names, and echoing a group would break the
+      // match every client compares a selection against.
+      id: model,
+      name: bare,
+      description: modelDescription(route),
       ...facts,
     }
   }
@@ -235,15 +279,27 @@ export class NearTokenAdapter extends LlmAdapter {
    */
   override async *stream(options: GenerateOptions): AsyncGenerator<StreamChunk> {
     const key = await this.deps.apiKey()
-    const { model } = decodeRoute(options.model)
+    const { model, group: inlineGroup } = decodeRoute(options.model)
     // The group travels as the site's own ASCII reference, never as the group
     // name: a name is display text, and its non-latin1 characters are not a
     // legal HTTP header value.
-    const route = (await this.deps.routes()).find(entry => entry.id === options.model)
-    const groupRef = route?.groupRef
+    //
+    // Which group this request reaches: an id that still names one (a session
+    // stored before the catalog folded) wins, then the conversation's own
+    // choice, then the offering `listModels` stood the model up with, so a
+    // request never lands somewhere the caption did not describe.
+    const routes = await this.deps.routes()
     // The session travels as a header too, so a sticky-session rule can pin the
     // conversation to one upstream channel.
     const sessionId = sessionKeyOf(options)
+    const preferences = this.deps.groups?.()
+    await preferences?.ensureLoaded()
+    const preferred = inlineGroup ?? preferences?.peek(sessionId)
+    const route = (preferred === undefined
+      ? undefined
+      : routes.find(entry => entry.model === model && entry.group === preferred))
+      ?? routes.find(entry => entry.model === model)
+    const groupRef = route?.groupRef
     // What the site declared for this route wins over the model's family name,
     // and a route it declared stateful continues the turn it stored.
     const wire = wireFor(model, route)
@@ -255,7 +311,15 @@ export class NearTokenAdapter extends LlmAdapter {
     const images = await inlineImages(
       this.deps.attachments(), options.messages, options.signal, this.deps.imagePolicy(),
     )
-    const body = wire.serialize(options, model, images)
+    // The switch is read per request, so a save on the settings page reaches the
+    // very next call. The derivation secret is resolved once, before the first
+    // body is built, because a placeholder must never change between turns.
+    const privacy = this.deps.privacy()
+    const active = privacy?.enabled() === true ? privacy : undefined
+    if (active !== undefined) await active.ready()
+    const body = active === undefined
+      ? wire.serialize(options, model, images)
+      : active.maskBody(wire.serialize(options, model, images), sessionId).body
     // The anti-degradation switch retells the harness's English file-reference
     // guidance in Chinese, which only the Gemini-4 generation needs. It runs on
     // the serialized body rather than on the object graph: the tools' parameter
@@ -293,12 +357,19 @@ export class NearTokenAdapter extends LlmAdapter {
         // The stateless body states the whole conversation itself. The
         // anti-degradation swap is not applied here: it rewrites only a Gemini
         // body, and only the Responses wire reaches this fallback.
-        payload: JSON.stringify(attempt.serialize(options, model, images)),
+        payload: JSON.stringify(active === undefined
+          ? attempt.serialize(options, model, images)
+          : active.maskBody(attempt.serialize(options, model, images), sessionId).body),
         signal: options.signal,
       })
     }
     try {
-      yield* attempt.parse(response, options.signal)
+      // The conversation travels with the stream because a wire that records
+      // where its stored chain began needs the history that produced the turn.
+      // A masked request is answered in placeholders, so the same pass that
+      // masked it puts the values back before the agent ever reads a chunk.
+      const chunks = attempt.parse(response, options.signal, options.messages)
+      yield* (active === undefined ? chunks : active.restore(chunks))
     } catch (error) {
       // A body read that dies after a healthy start is the transport's own
       // failure (undici reports the dropped socket as a bare

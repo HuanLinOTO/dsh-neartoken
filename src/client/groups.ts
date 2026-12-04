@@ -68,21 +68,30 @@ export interface ParsedGroup {
   readonly label: string
 }
 
-/** Separator between a model name and its group suffix in the catalog name. */
-const GROUP_SEPARATOR = ' @ '
+/**
+ * Separators between a model name and its group suffix in the catalog name.
+ *
+ * The Host half labels a model `"<model> · <group>"`; `" @ "` is what it wrote
+ * before that, and what `pricing` still uses for its own route names, so both
+ * are read here and the newer one wins when a name carries either.
+ */
+const GROUP_SEPARATORS = [' · ', ' @ '] as const
 
 /**
  * Split one catalog name into the model's own name and the optional group.
- * @param name - the catalog model name, e.g. `glm-5.3 @ [低价][满血] 国模`.
+ * @param name - the catalog model name, e.g. `glm-5.3 · [低价][满血] 国模`.
  * @returns the model name without the suffix, plus the group when present.
  */
 export function splitModelName(name: string): { model: string; group?: string } {
-  const at = name.lastIndexOf(GROUP_SEPARATOR)
-  if (at <= 0) return { model: name }
-  const group = name.slice(at + GROUP_SEPARATOR.length).trim()
-  const model = name.slice(0, at).trim()
-  if (model === '' || group === '') return { model: name }
-  return { model, group }
+  for (const separator of GROUP_SEPARATORS) {
+    const at = name.lastIndexOf(separator)
+    if (at <= 0) continue
+    const group = name.slice(at + separator.length).trim()
+    const model = name.slice(0, at).trim()
+    if (model === '' || group === '') continue
+    return { model, group }
+  }
+  return { model: name }
 }
 
 /**

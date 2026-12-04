@@ -56,7 +56,8 @@ export interface ImageSource {
     readImageRequest?(attachment: ImageReference, target: {
         width: number;
         height: number;
-        maxBytes: number;
+        maxImageBytes: number;
+        imageTargetBytes: number;
     }, signal?: AbortSignal): Promise<{
         data: Uint8Array;
         mediaType: string;

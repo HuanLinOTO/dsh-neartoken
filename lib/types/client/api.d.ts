@@ -1,4 +1,4 @@
-import type { BeginAuthorizationOutcome, NearTokenGuardState, NearTokenImagesPatch, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelsState, NearTokenStatus, NearTokenTopupInfo, NearTokenUsageRange, NearTokenUsageState } from '../protocol.ts';
+import type { BeginAuthorizationOutcome, NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardState, NearTokenImagesPatch, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenStatus, NearTokenTopupInfo, NearTokenUsageRange, NearTokenUsageState } from '../protocol.ts';
 /**
  * A top-up call the Host refused, carrying its stable code so the page can tell
  * "this key is not a device key, reconnect" from "the site said no".
@@ -71,6 +71,17 @@ export interface NearTokenApi {
      * @param patch - the fields to store.
      */
     saveLink(patch: NearTokenLinkPatch): Promise<void>;
+    /**
+     * Read one conversation's group for one model, with every group it offers.
+     * @param sessionId - the conversation the model menu belongs to.
+     * @param model - the bare model name in use.
+     */
+    group(sessionId: string, model: string): Promise<NearTokenGroupState>;
+    /**
+     * Store one conversation's group choice.
+     * @param patch - the conversation, the model, and the group to route through.
+     */
+    saveGroup(patch: NearTokenGroupPatch): Promise<void>;
     /** Read the anti-degradation switch. */
     guard(): Promise<NearTokenGuardState>;
     /**
@@ -78,6 +89,16 @@ export interface NearTokenApi {
      * @param enabled - whether a Gemini-4 request body is rewritten in Chinese.
      */
     saveGuard(enabled: boolean): Promise<void>;
+    /**
+     * Read the masking switch, its rule buckets, and what one conversation sent masked.
+     * @param sessionId - the conversation on screen, when the page knows one.
+     */
+    privacy(sessionId: string | undefined): Promise<NearTokenPrivacyState>;
+    /**
+     * Store the masking fields the page moved; an absent field keeps its stored value.
+     * @param patch - the fields to store.
+     */
+    savePrivacy(patch: NearTokenPrivacyPatch): Promise<void>;
 }
 /**
  * Build the carrier.
