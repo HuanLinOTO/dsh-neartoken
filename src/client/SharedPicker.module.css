@@ -1,0 +1,43 @@
+/* Rows and alerts this plugin draws INSIDE the shared picker's menu. Kept as a
+   module stylesheet rather than utility classes: the shared picker brings its own
+   stylesheet, and this plugin must not need that stylesheet's toolchain to look
+   right. Tokens are the shipped ones, so both surfaces match the menu around them. */
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  padding: 0 8px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.retry {
+  max-width: 20rem;
+  padding: 4px 8px;
+  border: none;
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: transparent;
+  color: var(--dsw-alias-state-error-primary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.retry:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.alert {
+  max-width: 20rem;
+  padding: 4px 8px;
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}

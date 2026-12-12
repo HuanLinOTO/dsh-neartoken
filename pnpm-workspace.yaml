@@ -1,3 +1,7 @@
+# dsh-unified-model is an OPTIONAL peer: this plugin works without it, so the repo
+# neither resolves it at install time nor needs a supply-chain exemption for it.
+autoInstallPeers: false
+
 # Optional provider SDKs pulled in by tooling ship build scripts this plugin
 # never runs: nothing here is used at runtime.
 allowBuilds:
@@ -82,3 +86,5 @@ minimumReleaseAgeExclude:
   - '@deepseek-ai/schemastery@3.20.0-alpha.4'
   - '@deepseek-ai/dsh-session-data@0.3.0-alpha.1'
   - '@deepseek-ai/dsh-session-store@0.3.0-alpha.1'
+  - dsh-taiwind@0.4.0
+  - dsh-unified-model@0.7.0
