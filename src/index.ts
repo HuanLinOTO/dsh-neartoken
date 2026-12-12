@@ -30,6 +30,7 @@ import { PRIVACY_NOTICE } from './host/privacy/notice.ts'
 import { NearTokenSessionPreferences } from './host/session-preference.ts'
 import { NearTokenProvider } from './host/provider-mount.ts'
 import { decodeRoute } from './host/route-id.ts'
+import { groupOffers } from './host/model-labels.ts'
 import { DEFAULT_DIRECT_ENDPOINT, relayBaseURL as resolveRelayBaseURL } from './host/relay.ts'
 import { openInSystemBrowser } from './host/browser.ts'
 import type {
@@ -647,9 +648,8 @@ export function apply(ctx: Context, config: Options): void {
    */
   const groupState = async (session: string, model: string): Promise<NearTokenGroupState> => {
     const bare = decodeRoute(model).model
-    const groups = (await provider.catalog())
-      .filter(route => route.model === bare)
-      .map(route => route.group)
+    const routes = (await provider.catalog()).filter(route => route.model === bare)
+    const { groups, ratios } = groupOffers(routes)
     const stored = preferences.peek(session)
     const chosen = stored !== undefined && groups.includes(stored)
     return {
@@ -658,6 +658,7 @@ export function apply(ctx: Context, config: Options): void {
       group: chosen && stored !== undefined ? stored : (groups[0] ?? ''),
       chosen,
       groups,
+      ratios,
     }
   }
   /**

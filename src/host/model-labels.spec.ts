@@ -6,7 +6,7 @@
  * These are display decisions only; the route id stays the wire identity.
  */
 import { describe, expect, it } from 'vitest'
-import { effortLabel, modelDescription, modelLabel, routeOrder } from './model-labels.ts'
+import { effortLabel, groupOffers, modelDescription, modelLabel, ratioCaption, routeOrder } from './model-labels.ts'
 
 /** One (group, model) offering, as `expandRoutes` mints it. */
 function route(model: string, group: string, description?: string, contextWindow?: number): {
@@ -56,6 +56,34 @@ describe('modelDescription', () => {
 
   it('ignores a zero capacity instead of showing 0K', () => {
     expect(modelDescription(route('grok-4.6', 'default', '分组倍率 1x', 0))).toBe('default · 1x')
+  })
+})
+
+describe('ratioCaption', () => {
+  it('reads the multiplier the description carries', () => {
+    expect(ratioCaption('分组倍率 0.4x')).toBe('0.4x')
+  })
+
+  it('says nothing when the description states no ratio', () => {
+    expect(ratioCaption('分组倍率')).toBeUndefined()
+    expect(ratioCaption(undefined)).toBeUndefined()
+  })
+})
+
+describe('groupOffers', () => {
+  it('lists the groups in catalog order beside the ratio each states', () => {
+    expect(groupOffers([
+      { group: '[低价] DeepSeek', description: '分组倍率 0.4x' },
+      { group: '[满血][官Key] DeepSeek', description: '分组倍率 1x' },
+    ])).toEqual({
+      groups: ['[低价] DeepSeek', '[满血][官Key] DeepSeek'],
+      ratios: { '[低价] DeepSeek': '0.4x', '[满血][官Key] DeepSeek': '1x' },
+    })
+  })
+
+  it('leaves a group out of the ratios when nothing states one', () => {
+    expect(groupOffers([{ group: 'default' }, { group: 'promo', description: '分组倍率 0.8x' }]))
+      .toEqual({ groups: ['default', 'promo'], ratios: { promo: '0.8x' } })
   })
 })
 

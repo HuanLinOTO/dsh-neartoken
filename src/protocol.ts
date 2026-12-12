@@ -355,6 +355,12 @@ export interface NearTokenGroupState {
   readonly chosen: boolean
   /** Every group offering this model, in catalog order. */
   readonly groups: readonly string[]
+  /**
+   * The multiplier each of those groups bills at (`0.4x`), keyed by group name.
+   * A group whose ratio the site never published carries no entry, so the pane
+   * shows that group without a multiplier rather than inventing one.
+   */
+  readonly ratios: Readonly<Record<string, string>>
 }
 
 /** The `POST /neartoken/group` request body. */

@@ -104,12 +104,15 @@ function messageOf(failure: unknown): string {
 
 /**
  * One group's inline rendering: badge capsules, its own name, and its ratio.
- * @param props - the group name the catalog publishes.
+ * @param props - the group name the catalog publishes, plus the multiplier the
+ * level states for it when the name does not spell one.
  * @returns the inline group value.
  */
-function GroupInline({ group }: { group: string }) {
+function GroupInline({ group, ratio: stated }: { group: string; ratio?: string }) {
   const { badges, label } = parseGroupLabel(group)
-  const ratio = ratioOfGroup(group)
+  // The multiplier is a per-group fact the level states (the catalog's own
+  // description carries it); a name that spells one itself still reads.
+  const ratio = stated ?? ratioOfGroup(group)
   return (
     <span className={css.groupInline}>
       {badges.map(badge => <GroupTag key={badge.text} text={badge.text} tone={badge.tone} />)}
@@ -282,7 +285,7 @@ export function makeGroupMenuEntry(face: GroupLevelFace) {
         onClick={() => { openPane({ key: GROUP_PANE_KEY, title: t('menu.group') }) }}
       >
         <span className={css.cellLabel}>{t('menu.group')}</span>
-        <span className={css.cellValue}><GroupInline group={level.group} /></span>
+        <span className={css.cellValue}><GroupInline group={level.group} ratio={level.ratios?.[level.group]} /></span>
         {level.groups.length < 2 ? null : <IconChevronRightOutlineRegular className={css.cellChevron} />}
       </button>
     )
@@ -438,7 +441,7 @@ export function makeGroupPane(face: GroupLevelFace) {
                 })
               }}
             >
-              <span className={css.optionCopy}><GroupInline group={group} /></span>
+              <span className={css.optionCopy}><GroupInline group={group} ratio={level.ratios?.[group]} /></span>
               <span className={css.check}>
                 {pending === group
                   ? <StateDot state="ongoing" />
