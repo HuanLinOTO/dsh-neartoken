@@ -5,7 +5,8 @@ import { ModelSelect, type ModelSelectionValue } from 'dsh-unified-model'
 import { decodeRoute } from '../host/route-id.ts'
 import type { NearTokenModelEntry } from '../protocol.ts'
 import type { NearTokenApi } from './api.ts'
-import { isGroupedProvider } from './groups.ts'
+import { badgeOf, isGroupedProvider } from './groups.ts'
+import { GroupTag } from './group-tags.tsx'
 import { ProviderOptions } from './ProviderOptions.tsx'
 import { withBillingGroups } from './billing-groups.ts'
 
@@ -93,6 +94,7 @@ function SessionPicker({ api, directory, locked, sessionId, t }: Props) {
       value={current && group ? { ...current, group } : current}
       showGroup={!unresolved}
       showRatio={!unresolved}
+      renderTag={(tag, providerId) => isGroupedProvider(providerId) ? <GroupTag {...badgeOf(tag.text)} /> : undefined}
       disabled={locked}
       error={failure}
       onReload={retry}

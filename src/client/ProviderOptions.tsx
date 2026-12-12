@@ -1,5 +1,6 @@
-import { useEffect, useId, useState } from 'react'
-import { SegmentedControl, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { useEffect, useState } from 'react'
+import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { ExtraMenu } from 'dsh-unified-model'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { isGemini4, isGptModel, SERVICE_TIERS, type NearTokenLinkState, type ServiceTier } from '../protocol.ts'
 import type { NearTokenApi } from './api.ts'
@@ -14,7 +15,6 @@ interface OptionsProps extends PropsLocale<'modelGroups'> {
 const row = 'flex min-h-[34px] items-center justify-between gap-3 px-2 text-[13px] leading-5'
 
 export function ProviderOptions({ api, session, model, locked, t }: OptionsProps) {
-  const id = useId()
   const [link, setLink] = useState<NearTokenLinkState>()
   const [guard, setGuard] = useState<boolean>()
   const [tier, setTier] = useState<ServiceTier>()
@@ -52,17 +52,20 @@ export function ProviderOptions({ api, session, model, locked, t }: OptionsProps
   return (
     <>
       {tier !== undefined && (
-        <div className={row}>
-          <span>{t('menu.serviceTier')}</span>
-          <SegmentedControl
-            id={id}
-            label={t('menu.serviceTier')}
-            disabled={disabled}
-            value={tier}
-            options={SERVICE_TIERS.map(value => ({ value, label: t(`serviceTier.${value}`) }))}
-            onChange={next => save(api.saveServiceTier({ session, model, tier: next }), () => setTier(next))}
-          />
-        </div>
+        <ExtraMenu label={t('menu.serviceTier')} value={t(`serviceTier.${tier}`)} disabled={disabled}>
+          {SERVICE_TIERS.map(option => (
+            <ExtraMenu.Item
+              key={option}
+              label={t(`serviceTier.${option}`)}
+              checked={option === tier}
+              onSelect={async () => {
+                if (option === tier) return
+                await api.saveServiceTier({ session, model, tier: option })
+                setTier(option)
+              }}
+            />
+          ))}
+        </ExtraMenu>
       )}
       {link && toggle(t('link.label'), link.direct, direct =>
         save(api.saveLink({ direct }), () => setLink({ ...link, direct })))}

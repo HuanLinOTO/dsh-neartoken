@@ -115,7 +115,7 @@ export function parseGroupLabel(name: string): ParsedGroup {
  * @param text - one bracketed badge's text.
  * @returns the capsule tone that text renders in.
  */
-function badgeOf(text: string): GroupBadge {
+export function badgeOf(text: string): GroupBadge {
   const known = KNOWN_TAG_TONES[text.trim()]
   if (known !== undefined) return { text, tone: known }
   return { text, tone: FALLBACK_TONES[hashTag(text) % FALLBACK_TONES.length] ?? 'sky' }

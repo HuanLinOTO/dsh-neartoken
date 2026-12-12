@@ -47,6 +47,11 @@ export declare function splitModelName(name: string): {
  */
 export declare function parseGroupLabel(name: string): ParsedGroup;
 /**
+ * @param text - one bracketed badge's text.
+ * @returns the capsule tone that text renders in.
+ */
+export declare function badgeOf(text: string): GroupBadge;
+/**
  * Render a model name the way the pickers show it: hyphens become separators
  * and every word is capitalized, so `claude-opus-5-c` reads `Claude Opus 5 C`.
  * A vendor's own spelling wins over that rule (`gpt-5.5` reads `GPT 5.5`).

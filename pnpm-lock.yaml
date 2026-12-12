@@ -12,8 +12,8 @@ importers:
         specifier: ^0.4.0
         version: 0.4.0
       dsh-unified-model:
-        specifier: 0.6.0
-        version: 0.6.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.7.0
+        version: 0.7.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: ~4.2.0-alpha.2
@@ -1162,8 +1162,8 @@ packages:
     resolution: {integrity: sha512-cDbOGyAo4IRsJNAcWDbIVcjjucGAMaBQKUidmos/gcDBQyvpJCzh3VU8OZVhC7ZPcoUV801buE2XWLNC7sG0ag==}
     engines: {dsh: '>=0.3.0-alpha.1 <0.4.0', node: '>=22.18.0'}
 
-  dsh-unified-model@0.6.0:
-    resolution: {integrity: sha512-vGbYGlKsyLVv7N7JJlrtd97hFtIVZ+NrCzl4sjnDAoGOO1nXW/G9JQxasaoTUZ4L90iIU/Uc9YQ+jXsH6G7irw==}
+  dsh-unified-model@0.7.0:
+    resolution: {integrity: sha512-pmD6jtqaFPIcgIHFE160reX0upLgUq4soWkE5zLwbxZ6EylKMsi0GYuQ6iX8Vso6TidxKHnfKJGDQPBusdNR4w==}
     engines: {dsh: '>=0.3.0-alpha.1 <0.4.0', node: '>=22.18.0'}
     peerDependencies:
       '@deepseek-ai/dsh': '>=0.3.0-alpha.1'
@@ -2691,7 +2691,7 @@ snapshots:
       postcss: 8.5.20
       tailwindcss: 4.3.3
 
-  dsh-unified-model@0.6.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  dsh-unified-model@0.7.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       dsh-taiwind: 0.4.0
     optionalDependencies:

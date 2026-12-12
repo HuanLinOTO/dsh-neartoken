@@ -83,4 +83,4 @@ minimumReleaseAgeExclude:
   - '@deepseek-ai/dsh-session-data@0.3.0-alpha.1'
   - '@deepseek-ai/dsh-session-store@0.3.0-alpha.1'
   - dsh-taiwind@0.4.0
-  - dsh-unified-model@0.6.0
+  - dsh-unified-model@0.7.0
