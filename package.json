@@ -67,7 +67,8 @@
         "@deepseek-ai/dsh-client-ui-model-selection",
         "@deepseek-ai/dsh-client-ui-settings",
         "@deepseek-ai/dsh-api-session-controller",
-        "@deepseek-ai/dsh-api-remotes"
+        "@deepseek-ai/dsh-api-remotes",
+        "dsh-unified-model"
       ],
       "platform": "web"
     }
@@ -78,6 +79,10 @@
     "watch": "tsdown --watch",
     "typecheck": "tsc -p tsconfig.host.json --noEmit && tsc -p tsconfig.client.json --noEmit",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "dsh-taiwind": "^0.4.0",
+    "dsh-unified-model": "0.6.0"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "~4.2.0-alpha.2",
