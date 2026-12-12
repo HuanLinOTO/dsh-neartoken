@@ -1,19 +1,12 @@
 lockfileVersion: '9.0'
 
 settings:
-  autoInstallPeers: true
+  autoInstallPeers: false
   excludeLinksFromLockfile: false
 
 importers:
 
   .:
-    dependencies:
-      dsh-taiwind:
-        specifier: ^0.4.0
-        version: 0.4.0
-      dsh-unified-model:
-        specifier: 0.7.0
-        version: 0.7.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: ~4.2.0-alpha.2
@@ -1158,27 +1151,7 @@ packages:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
 
-  dsh-taiwind@0.4.0:
-    resolution: {integrity: sha512-cDbOGyAo4IRsJNAcWDbIVcjjucGAMaBQKUidmos/gcDBQyvpJCzh3VU8OZVhC7ZPcoUV801buE2XWLNC7sG0ag==}
-    engines: {dsh: '>=0.3.0-alpha.1 <0.4.0', node: '>=22.18.0'}
 
-  dsh-unified-model@0.7.0:
-    resolution: {integrity: sha512-pmD6jtqaFPIcgIHFE160reX0upLgUq4soWkE5zLwbxZ6EylKMsi0GYuQ6iX8Vso6TidxKHnfKJGDQPBusdNR4w==}
-    engines: {dsh: '>=0.3.0-alpha.1 <0.4.0', node: '>=22.18.0'}
-    peerDependencies:
-      '@deepseek-ai/dsh': '>=0.3.0-alpha.1'
-      '@earendil-works/pi-ai': ^1.1.0
-      react: '>=18.0.0'
-      react-dom: '>=18.0.0'
-    peerDependenciesMeta:
-      '@deepseek-ai/dsh':
-        optional: true
-      '@earendil-works/pi-ai':
-        optional: true
-      react:
-        optional: true
-      react-dom:
-        optional: true
 
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
@@ -2685,18 +2658,7 @@ snapshots:
 
   detect-libc@2.1.2: {}
 
-  dsh-taiwind@0.4.0:
-    dependencies:
-      '@tailwindcss/oxide': 4.3.3
-      postcss: 8.5.20
-      tailwindcss: 4.3.3
 
-  dsh-unified-model@0.7.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
-    dependencies:
-      dsh-taiwind: 0.4.0
-    optionalDependencies:
-      react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
 
   dts-resolver@3.0.0: {}
 

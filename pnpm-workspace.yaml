@@ -1,3 +1,7 @@
+# dsh-unified-model is an OPTIONAL peer: this plugin works without it, so the repo
+# neither resolves it at install time nor needs a supply-chain exemption for it.
+autoInstallPeers: false
+
 # Optional provider SDKs pulled in by tooling ship build scripts this plugin
 # never runs: nothing here is used at runtime.
 allowBuilds:

@@ -1,20 +1,30 @@
+/**
+ * The switches the shared picker's menu draws under the group row: service tier as
+ * a second-level menu, then the endpoint and anti-degrade switches. The menu face
+ * is handed in rather than imported, so this file carries no static dependency on
+ * `dsh-unified-model` and the bundle loads without it.
+ *
+ * @module
+ */
 import { useEffect, useState } from 'react'
 import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
-import { ExtraMenu } from 'dsh-unified-model'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { isGemini4, isGptModel, SERVICE_TIERS, type NearTokenLinkState, type ServiceTier } from '../protocol.ts'
 import type { NearTokenApi } from './api.ts'
+import type { SharedPickerModule } from './unified-model.ts'
+import css from './SharedPicker.module.css'
 
 interface OptionsProps extends PropsLocale<'modelGroups'> {
   api: NearTokenApi
   session: string
   model: string
   locked: boolean
+  /** The shared picker's `ExtraMenu`, which renders a row and portals its own pane. */
+  menu: SharedPickerModule['ExtraMenu']
 }
 
-const row = 'flex min-h-[34px] items-center justify-between gap-3 px-2 text-[13px] leading-5'
-
-export function ProviderOptions({ api, session, model, locked, t }: OptionsProps) {
+export function ProviderOptions({ api, session, model, locked, menu, t }: OptionsProps) {
+  const ExtraMenu = menu
   const [link, setLink] = useState<NearTokenLinkState>()
   const [guard, setGuard] = useState<boolean>()
   const [tier, setTier] = useState<ServiceTier>()
@@ -42,7 +52,7 @@ export function ProviderOptions({ api, session, model, locked, t }: OptionsProps
 
   function toggle(label: string, checked: boolean, onChange: (next: boolean) => void) {
     return (
-      <div className={row}>
+      <div className={css.row}>
         <span>{label}</span>
         <Switch label={label} checked={checked} disabled={disabled} onChange={onChange} />
       </div>
@@ -73,7 +83,7 @@ export function ProviderOptions({ api, session, model, locked, t }: OptionsProps
         save(api.saveLink({ custom }), () => setLink({ ...link, custom })))}
       {guard !== undefined && toggle(t('guard.label'), guard, enabled =>
         save(api.saveGuard(enabled), () => setGuard(enabled)))}
-      {failure && <div role="alert" className="max-w-xs px-2 py-1 text-xs text-(--dsw-alias-state-error-primary)">{failure}</div>}
+      {failure && <div role="alert" className={css.alert}>{failure}</div>}
     </>
   )
 }

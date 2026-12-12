@@ -67,8 +67,7 @@
         "@deepseek-ai/dsh-client-ui-model-selection",
         "@deepseek-ai/dsh-client-ui-settings",
         "@deepseek-ai/dsh-api-session-controller",
-        "@deepseek-ai/dsh-api-remotes",
-        "dsh-unified-model"
+        "@deepseek-ai/dsh-api-remotes"
       ],
       "platform": "web"
     }
@@ -79,10 +78,6 @@
     "watch": "tsdown --watch",
     "typecheck": "tsc -p tsconfig.host.json --noEmit && tsc -p tsconfig.client.json --noEmit",
     "test": "vitest run"
-  },
-  "dependencies": {
-    "dsh-taiwind": "^0.4.0",
-    "dsh-unified-model": "0.7.0"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "~4.2.0-alpha.2",
@@ -105,6 +100,7 @@
     "@deepseek-ai/dsh-typert-protocol": "^0.3.0-alpha.1",
     "@deepseek-ai/dsh-working-directory": "^0.3.0-alpha.1",
     "@deepseek-ai/schemastery": "~3.20.0-alpha.2",
+    "dsh-unified-model": "0.7.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -167,6 +163,9 @@
       "optional": true
     },
     "@deepseek-ai/schemastery": {
+      "optional": true
+    },
+    "dsh-unified-model": {
       "optional": true
     },
     "react": {

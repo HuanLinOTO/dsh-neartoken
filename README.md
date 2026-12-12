@@ -42,7 +42,7 @@
 
 ## 使用
 
-1. 装插件、重启 `dsh web`、硬刷新。网页版随包加载 `dsh-unified-model` 和 `dsh-taiwind`，无需手动开启统一选择器的接管开关。
+1. 装插件、重启 `dsh web`、硬刷新。模型菜单默认保持 DSH 自带的样子：NearToken 只在里面加「分组」和「服务等级」两级，其他插件注册的内容照旧。想换成与 `/model` 共享的统一选择器，把 `dsh-unified-model`（连同它要的 `dsh-taiwind`）装进同一个 profile 再重启，插件自己会用它，它的「接管主对话模型选择器」开关不用打开。
 2. 打开 **设置 → NearToken**，点「连接 NearToken」。
 3. 设置页显示确认码；点「打开浏览器确认」，在站点自己的页面登录（密码、2FA、passkey 都走站点原生流程）并批准。
    这个按钮走 Host：页面自己 `window.open` 开出来的窗口会被困在承载页面的外壳里（Electron 桌面端会另开一个应用窗口、macOS 上甚至没有任何反应），所以由 Host 调平台启动器交给**系统默认浏览器**（macOS `open` / Windows `rundll32 url.dll,FileProtocolHandler` / Linux `xdg-open`）。地址固定取 Host 自己等待的那个，页面无法让 Host 打开任意 URL。
@@ -72,9 +72,9 @@
 
 替换是纯字符串替换：DSH 改了这段措辞之后就不再命中，请求照原样发出，不会留下半译的文本。开关写进插件配置的 `antiDegrade`（volatile），只作用于 `gemini-4` 模型——换成别的模型时开关不显示，请求也不改写。
 
-网页版模型菜单使用 `dsh-unified-model` 的会话模式，与 `/model` 共享会话模型和推理等级，不修改全局默认模型。选择模型后确认供应商及分组；只换分组不会重置推理等级。分组、倍率、端点和服务等级由 NearToken 提供。点击「服务等级」进入子菜单选择默认、Fast 或 UltraFast。支持推理档位的模型默认显示紧凑流光滑块。
+装了 `dsh-unified-model` 时，网页版模型菜单换成它的会话模式，与 `/model` 共享会话模型和推理等级，不修改全局默认模型。选择模型后确认供应商及分组；只换分组不会重置推理等级。分组、倍率、端点和服务等级由 NearToken 提供。点击「服务等级」进入子菜单选择默认、Fast 或 UltraFast。支持推理档位的模型默认显示紧凑流光滑块。
 
-插件在启用期间替换 `conversation.input.model`，保留智能体团队开关，滑块跟随统一选择器设置。依赖原生模型菜单的 `.options`、`.pane` 或 `.label` 扩展不会自动出现在新菜单中。
+装了统一选择器时，插件在启用期间替换 `conversation.input.model`，保留智能体团队开关，滑块跟随统一选择器设置；依赖原生模型菜单的 `.options`、`.pane` 或 `.label` 扩展不会自动出现在新菜单中。没装时插件只往原生菜单里加自己的两级，不碰席位。
 
 ## 数据概览（消耗 / Token / 模型堆积）
 

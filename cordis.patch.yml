@@ -1,7 +1,13 @@
+# One browser plugin row for the NearToken provider. The row joins the dshClient
+# roster so the modules node half serves lib/client.js into the boot graph; the
+# browser half renders the NearToken settings page and draws the group level of
+# the composer's model menu.
+#
+# The shared picker (dsh-unified-model) is an OPTIONAL peer and is deliberately
+# NOT inserted here: it belongs to another package, and a profile that already
+# mounts that package would end up with the same row id declared twice. NearToken
+# resolves the module at run time and keeps the shipped model menu when the
+# profile does not serve it.
 - insert:
-    - id: dsh-taiwind
-      name: dsh-taiwind
-    - id: dsh-unified-model
-      name: dsh-unified-model
     - id: ui-neartoken-provider
       name: 'dsh-neartoken'
