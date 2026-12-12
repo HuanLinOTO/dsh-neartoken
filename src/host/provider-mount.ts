@@ -12,7 +12,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { AdapterRegistrationHandle, DirectoryRegistrationHandle } from '@deepseek-ai/dsh-llm'
 import { NearTokenAdapter } from './adapter.ts'
 import type { NearTokenModelOverride } from './adapter.ts'
-import type { NearTokenGroupPreferences } from './group-preference.ts'
+import type { NearTokenSessionPreferences } from './session-preference.ts'
 import type { PrivacyService } from './privacy/service.ts'
 import type { ImageRequestPolicy, ImageSource } from './wire-images.ts'
 import type { NearTokenRoute } from './pricing.ts'
@@ -49,7 +49,9 @@ export interface NearTokenProviderDeps {
   /** The privacy feature that masks a request body, when the composition mounts one. */
   privacy: () => PrivacyService | undefined
   /** The group each conversation routes through, when the composition keeps them. */
-  groups?: () => NearTokenGroupPreferences | undefined
+  groups?: () => NearTokenSessionPreferences | undefined
+  /** The service tier each GPT conversation asks for, when the composition keeps them. */
+  serviceTiers?: () => NearTokenSessionPreferences | undefined
 }
 
 /** The NearToken provider route, mounted at most once per process. */
@@ -116,6 +118,7 @@ export class NearTokenProvider {
       antiDegrade: this.deps.antiDegrade,
       privacy: this.deps.privacy,
       groups: this.deps.groups,
+      serviceTiers: this.deps.serviceTiers,
     })
     this.routes = this.ctx.llm.registerAdapter([this.deps.provider], adapter)
     this.directory = this.ctx.llm.registerConfigurableProviders([{

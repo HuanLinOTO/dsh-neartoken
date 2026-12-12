@@ -11,6 +11,7 @@ import { NearTokenAdapter, decodeRoute } from './adapter.ts'
 import { FILE_REFERENCE_GUIDANCE, FILE_REFERENCE_GUIDANCE_ZH } from './anti-degrade.ts'
 import type { NearTokenRoute } from './pricing.ts'
 import { expandRoutes, parsePricing } from './pricing.ts'
+import { NearTokenSessionPreferences } from './session-preference.ts'
 import { DEFAULT_IMAGE_REQUEST_POLICY } from './wire-images.ts'
 
 /** Every request the adapter sent during one test, newest last. */
@@ -584,5 +585,53 @@ describe('stream anti-degradation', () => {
     const messages = JSON.stringify(body.messages)
     expect(messages).toContain('Tokens prefixed with @')
     expect(messages).not.toContain(FILE_REFERENCE_GUIDANCE_ZH)
+  })
+})
+
+describe('stream service tier', () => {
+  /** A catalog with one GPT and one model outside the family. */
+  const catalog = { data: [
+    { model_name: 'gpt-5.2', enable_groups: ['default'] },
+    { model_name: 'grok-4.6', enable_groups: ['default'] },
+  ] }
+  const routes = expandRoutes(parsePricing(catalog))
+
+  /**
+   * Dispatch one call for a conversation that chose the given tier.
+   * @param id - the catalog id to dispatch.
+   * @param tier - the stored choice, or undefined for none.
+   * @returns the request body the adapter posted.
+   */
+  async function bodyOf(id: string, tier: 'fast' | 'ultrafast' | undefined): Promise<Record<string, unknown>> {
+    let body: Record<string, unknown> = {}
+    globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+      body = JSON.parse(String(init?.body)) as Record<string, unknown>
+      return new Response('data: [DONE]\n\n', { status: 200 })
+    }) as typeof fetch
+    const tiers = new NearTokenSessionPreferences({ home: () => undefined })
+    await tiers.ensureLoaded()
+    if (tier !== undefined) await tiers.set('sess-1', tier)
+    const adapter = new NearTokenAdapter({
+      routes: async () => routes, enabled: () => [], apiKey: async () => 'test-key', baseURL: () => 'https://example.test',
+      defaultContextWindow: () => 200_000, modelOverride: () => undefined,
+      attachments: () => undefined, imagePolicy: () => DEFAULT_IMAGE_REQUEST_POLICY,
+      antiDegrade: () => false, privacy: () => undefined,
+      serviceTiers: () => tiers,
+    })
+    await dispatch(adapter, id, 'sess-1')
+    return body
+  }
+
+  it('asks for the tier the conversation chose', async () => {
+    expect((await bodyOf('default::gpt-5.2', 'fast')).service_tier).toBe('fast')
+    expect((await bodyOf('default::gpt-5.2', 'ultrafast')).service_tier).toBe('ultrafast')
+  })
+
+  it('sends no field when the conversation never chose a tier', async () => {
+    expect(await bodyOf('default::gpt-5.2', undefined)).not.toHaveProperty('service_tier')
+  })
+
+  it('never sends a tier for a model outside the GPT family', async () => {
+    expect(await bodyOf('default::grok-4.6', 'ultrafast')).not.toHaveProperty('service_tier')
   })
 })

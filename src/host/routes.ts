@@ -14,13 +14,14 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   AUTHORIZE_PATH, CANCEL_PATH, GROUP_PATH, GUARD_PATH, IMAGES_PATH, LINK_PATH, LOGOUT_PATH, MODELS_PATH, OPEN_PATH,
   PRIVACY_PATH,
-  REFRESH_PATH, STATUS_PATH, TOPUP_PATH, USAGE_PATH, isEndpointAddress, isUsageRange,
+  REFRESH_PATH, SERVICE_TIER_PATH, STATUS_PATH, TOPUP_PATH, USAGE_PATH, isEndpointAddress, isServiceTier,
+  isUsageRange,
 } from '../protocol.ts'
 import { NearTokenTopupError, type NearTokenTopupInfo, type NearTokenTopupOrder } from './topup.ts'
 import { normalizeAffiliateCode } from '../affiliate.ts'
 import type {
   NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardState, NearTokenImagesState, NearTokenLinkPatch,
-  NearTokenLinkState, NearTokenModelMeta,
+  NearTokenLinkState, NearTokenModelMeta, NearTokenServiceTierPatch, NearTokenServiceTierState,
   NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenUsageRange, NearTokenUsageState,
 } from '../protocol.ts'
 import type { NearTokenAccount } from './account.ts'
@@ -108,6 +109,18 @@ export interface NearTokenRouteDeps {
    * @returns the refusal message, or nothing once the choice was stored.
    */
   saveGroup: (patch: NearTokenGroupPatch) => Promise<{ readonly message: string } | undefined>
+  /**
+   * The service tier one conversation asks the site for on a GPT model.
+   * @param session - the conversation the menu belongs to.
+   * @param model - the bare model name the level was read for.
+   */
+  serviceTier: (session: string, model: string) => Promise<NearTokenServiceTierState>
+  /**
+   * Persist one conversation's service tier.
+   * @param patch - the conversation, the model, and the tier to ask for.
+   * @returns the refusal message, or nothing once the choice was stored.
+   */
+  saveServiceTier: (patch: NearTokenServiceTierPatch) => Promise<{ readonly message: string } | undefined>
   /** The picture models beside the stored image-generation setting. */
   images: () => Promise<NearTokenImagesState>
   /**
@@ -461,6 +474,47 @@ export function registerNearTokenRoutes(ctx: Context, deps: NearTokenRouteDeps):
     const refusal = await deps.saveGroup({ session, model, group })
     if (refusal !== undefined) {
       sendJson(res, 409, { code: 'group-refused', message: refusal.message })
+      return
+    }
+    sendJson(res, 200, { ok: true })
+  })
+
+  // The service tier one conversation asks the site for on a GPT model. The
+  // default tier is the ABSENCE of the field, so the GET states the choice and
+  // the menu draws its whole level from that one answer.
+  mount(SERVICE_TIER_PATH, async (req, res) => {
+    if (rejected(trust, req, res)) return
+    if (req.method === 'GET') {
+      const session = queryParam(req, 'session') ?? ''
+      const model = queryParam(req, 'model') ?? ''
+      if (session === '' || model === '') {
+        sendJson(res, 400, { code: 'bad-request', message: 'session 和 model 都必须给出' })
+        return
+      }
+      sendJson(res, 200, await deps.serviceTier(session, model))
+      return
+    }
+    if (req.method !== 'POST') {
+      sendMethodNotAllowed(res, 'GET, POST')
+      return
+    }
+    const body = await readJsonObject(req, res, MAX_BODY_BYTES)
+    if (body === undefined) return
+    const session = typeof body.session === 'string' ? body.session : ''
+    const model = typeof body.model === 'string' ? body.model : ''
+    if (session === '' || model === '') {
+      sendJson(res, 400, { code: 'bad-request', message: 'session 和 model 都必须是非空字符串' })
+      return
+    }
+    if (!isServiceTier(body.tier)) {
+      sendJson(res, 400, { code: 'bad-request', message: 'tier 只能是 default、fast 或 ultrafast' })
+      return
+    }
+    // A refused choice leaves the stored preference where it was; the menu
+    // puts its selection back and reports the message the mount answers.
+    const refusal = await deps.saveServiceTier({ session, model, tier: body.tier })
+    if (refusal !== undefined) {
+      sendJson(res, 409, { code: 'tier-refused', message: refusal.message })
       return
     }
     sendJson(res, 200, { ok: true })

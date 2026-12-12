@@ -12,7 +12,7 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { type NearTokenTopupInfo, type NearTokenTopupOrder } from './topup.ts';
-import type { NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardState, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelMeta, NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenUsageRange, NearTokenUsageState } from '../protocol.ts';
+import type { NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardState, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelMeta, NearTokenServiceTierPatch, NearTokenServiceTierState, NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenUsageRange, NearTokenUsageState } from '../protocol.ts';
 import type { NearTokenAccount } from './account.ts';
 import type { JsonObject } from './new-api.ts';
 /** What the routes need from the plugin. */
@@ -84,6 +84,20 @@ export interface NearTokenRouteDeps {
      * @returns the refusal message, or nothing once the choice was stored.
      */
     saveGroup: (patch: NearTokenGroupPatch) => Promise<{
+        readonly message: string;
+    } | undefined>;
+    /**
+     * The service tier one conversation asks the site for on a GPT model.
+     * @param session - the conversation the menu belongs to.
+     * @param model - the bare model name the level was read for.
+     */
+    serviceTier: (session: string, model: string) => Promise<NearTokenServiceTierState>;
+    /**
+     * Persist one conversation's service tier.
+     * @param patch - the conversation, the model, and the tier to ask for.
+     * @returns the refusal message, or nothing once the choice was stored.
+     */
+    saveServiceTier: (patch: NearTokenServiceTierPatch) => Promise<{
         readonly message: string;
     } | undefined>;
     /** The picture models beside the stored image-generation setting. */

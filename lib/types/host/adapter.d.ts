@@ -1,7 +1,7 @@
 import { LlmAdapter } from '@deepseek-ai/dsh-llm';
 import type { GenerateOptions, LlmModelInfo, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm';
 import type { NearTokenRoute } from './pricing.ts';
-import type { NearTokenGroupPreferences } from './group-preference.ts';
+import type { NearTokenSessionPreferences } from './session-preference.ts';
 import type { ImageRequestPolicy } from './wire-images.ts';
 import type { ImageSource } from './wire-images.ts';
 import type { PrivacyService } from './privacy/service.ts';
@@ -57,7 +57,13 @@ export interface NearTokenDeps {
      * them. Undefined routes every conversation through the catalog's own first
      * offering, which is what a fresh profile wants anyway.
      */
-    groups?: () => NearTokenGroupPreferences | undefined;
+    groups?: () => NearTokenSessionPreferences | undefined;
+    /**
+     * The service tier each GPT conversation asks for, when this composition
+     * keeps them. Undefined sends no `service_tier` at all, which is what the
+     * site reads as its own default.
+     */
+    serviceTiers?: () => NearTokenSessionPreferences | undefined;
 }
 /** The NearToken provider adapter. */
 export declare class NearTokenAdapter extends LlmAdapter {

@@ -25,11 +25,11 @@ import {
   contextWindowOf, defaultReasoningLevel, inputModalitiesOf, maxTokensOf, reasoningLevels,
 } from './model-caps.ts'
 import { displayModelName, foldRoutes, groupLabel, groupRatioLabel } from './chat-select.ts'
-import type { NearTokenGroupPreferences } from './group-preference.ts'
+import type { NearTokenSessionPreferences } from './session-preference.ts'
 import { effortLabel, modelDescription } from './model-labels.ts'
 import type { ModalitySources, ReasoningSources } from './model-caps.ts'
 import { translateGuidance } from './anti-degrade.ts'
-import { isGemini4 } from '../protocol.ts'
+import { isGemini4, isGptModel, isServiceTier, serviceTierFields } from '../protocol.ts'
 import { RESPONSES_STATELESS, wireFor } from './protocol-router.ts'
 import { decodeRoute } from './route-id.ts'
 import { postJson } from './request-body.ts'
@@ -157,7 +157,13 @@ export interface NearTokenDeps {
    * them. Undefined routes every conversation through the catalog's own first
    * offering, which is what a fresh profile wants anyway.
    */
-  groups?: () => NearTokenGroupPreferences | undefined
+  groups?: () => NearTokenSessionPreferences | undefined
+  /**
+   * The service tier each GPT conversation asks for, when this composition
+   * keeps them. Undefined sends no `service_tier` at all, which is what the
+   * site reads as its own default.
+   */
+  serviceTiers?: () => NearTokenSessionPreferences | undefined
 }
 
 
@@ -189,7 +195,7 @@ export class NearTokenAdapter extends LlmAdapter {
    */
   override async listModels(provider: string): Promise<readonly LlmModelInfo[]> {
     // One row per model. A model's groups are routing choices this adapter
-    // resolves per conversation (see group-preference.ts), not part of the
+    // resolves per conversation (see session-preference.ts), not part of the
     // model's identity, so listing the same model once per group would offer
     // the human rows that differ only in how they bill.
     const routes = selectedRoutes(await this.deps.routes(), this.deps.enabled())
@@ -295,6 +301,13 @@ export class NearTokenAdapter extends LlmAdapter {
     const preferences = this.deps.groups?.()
     await preferences?.ensureLoaded()
     const preferred = inlineGroup ?? preferences?.peek(sessionId)
+    // The service tier is a per-conversation choice too, and only the GPT family
+    // carries one. The default tier adds no field, so a conversation that never
+    // chose one sends exactly the body this adapter always sent.
+    const tierStore = this.deps.serviceTiers?.()
+    await tierStore?.ensureLoaded()
+    const storedTier = tierStore?.peek(sessionId)
+    const tierFields = isGptModel(model) && isServiceTier(storedTier) ? serviceTierFields(storedTier) : {}
     const route = (preferred === undefined
       ? undefined
       : routes.find(entry => entry.model === model && entry.group === preferred))
@@ -317,9 +330,10 @@ export class NearTokenAdapter extends LlmAdapter {
     const privacy = this.deps.privacy()
     const active = privacy?.enabled() === true ? privacy : undefined
     if (active !== undefined) await active.ready()
-    const body = active === undefined
+    const wireBody = active === undefined
       ? wire.serialize(options, model, images)
       : active.maskBody(wire.serialize(options, model, images), sessionId).body
+    const body: Record<string, unknown> = { ...wireBody, ...tierFields }
     // The anti-degradation switch retells the harness's English file-reference
     // guidance in Chinese, which only the Gemini-4 generation needs. It runs on
     // the serialized body rather than on the object graph: the tools' parameter
@@ -357,9 +371,12 @@ export class NearTokenAdapter extends LlmAdapter {
         // The stateless body states the whole conversation itself. The
         // anti-degradation swap is not applied here: it rewrites only a Gemini
         // body, and only the Responses wire reaches this fallback.
-        payload: JSON.stringify(active === undefined
-          ? attempt.serialize(options, model, images)
-          : active.maskBody(attempt.serialize(options, model, images), sessionId).body),
+        payload: JSON.stringify({
+          ...(active === undefined
+            ? attempt.serialize(options, model, images)
+            : active.maskBody(attempt.serialize(options, model, images), sessionId).body),
+          ...tierFields,
+        }),
         signal: options.signal,
       })
     }

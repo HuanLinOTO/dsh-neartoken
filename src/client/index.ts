@@ -26,7 +26,10 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { createNearTokenApi } from './api.ts'
 import { MARK_OPTIONS, createRedactedRule } from './privacy.ts'
 import { RedactedText } from './RedactedText.tsx'
-import { GROUP_PANE_KEY, makeGroupMenuEntry, makeGroupPane, type GroupLevelFace } from './GroupLevel.tsx'
+import {
+  GROUP_PANE_KEY, SERVICE_TIER_PANE_KEY, makeGroupMenuEntry, makeGroupPane, makeServiceTierPane,
+  type GroupLevelFace,
+} from './GroupLevel.tsx'
 import { NearTokenSection, type NearTokenSectionInjected } from './NearTokenSection.tsx'
 import { en, NS, zh, type GroupKey } from './locales.ts'
 
@@ -119,6 +122,10 @@ export function apply(ctx: ClientContext): void {
       saveLink: patch => api.saveLink(patch),
       readGuard: () => api.guard(),
       saveGuard: enabled => api.saveGuard(enabled),
+      // The service-tier level: the same table shape as the group, one file
+      // further, read and written through its own routes.
+      readTier: (sessionId, model) => api.serviceTier(sessionId, model),
+      saveTier: (sessionId, model, tier) => api.saveServiceTier({ session: sessionId, model, tier }),
     }
     // The root-menu row: it states the group in use and opens the pane below.
     scope.slots.inject('conversation.input.model.options', () => scope.slots.register({
@@ -134,5 +141,11 @@ export function apply(ctx: ClientContext): void {
       key: GROUP_PANE_KEY,
       locale: NS,
     }, makeGroupPane(face)))
+    // The service-tier pane: the tiers one GPT model may ask the site for.
+    scope.slots.inject('conversation.input.model.pane', () => scope.slots.register({
+      name: 'conversation.input.model.pane',
+      key: SERVICE_TIER_PANE_KEY,
+      locale: NS,
+    }, makeServiceTierPane(face)))
   })
 }

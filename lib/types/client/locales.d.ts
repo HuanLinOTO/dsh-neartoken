@@ -16,6 +16,7 @@ export declare const zh: {
     'menu.aria': string;
     'menu.model': string;
     'menu.group': string;
+    'menu.serviceTier': string;
     'menu.effort': string;
     'link.label': string;
     'link.origin': string;
@@ -70,6 +71,12 @@ export declare const zh: {
     'empty.groups': string;
     'group.loading': string;
     'group.failed': string;
+    'empty.serviceTiers': string;
+    'serviceTier.loading': string;
+    'serviceTier.failed': string;
+    'serviceTier.default': string;
+    'serviceTier.fast': string;
+    'serviceTier.ultrafast': string;
     'empty.efforts': string;
     'account.nav': string;
     'account.title': string;
@@ -197,6 +204,7 @@ export declare const en: {
     'menu.aria': string;
     'menu.model': string;
     'menu.group': string;
+    'menu.serviceTier': string;
     'menu.effort': string;
     'link.label': string;
     'link.origin': string;
@@ -251,6 +259,12 @@ export declare const en: {
     'empty.groups': string;
     'group.loading': string;
     'group.failed': string;
+    'empty.serviceTiers': string;
+    'serviceTier.loading': string;
+    'serviceTier.failed': string;
+    'serviceTier.default': string;
+    'serviceTier.fast': string;
+    'serviceTier.ultrafast': string;
     'empty.efforts': string;
     'account.nav': string;
     'account.title': string;

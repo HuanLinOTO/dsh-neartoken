@@ -27,7 +27,7 @@ import { NearTokenImageClient } from './host/images.ts'
 import { PrivacyService } from './host/privacy/service.ts'
 import type { PrivacySettings } from './host/privacy/service.ts'
 import { PRIVACY_NOTICE } from './host/privacy/notice.ts'
-import { NearTokenGroupPreferences } from './host/group-preference.ts'
+import { NearTokenSessionPreferences } from './host/session-preference.ts'
 import { NearTokenProvider } from './host/provider-mount.ts'
 import { decodeRoute } from './host/route-id.ts'
 import { DEFAULT_DIRECT_ENDPOINT, relayBaseURL as resolveRelayBaseURL } from './host/relay.ts'
@@ -41,7 +41,10 @@ import type {
   NearTokenModelMeta,
   NearTokenPrivacyPatch,
   NearTokenPrivacyState,
+  NearTokenServiceTierPatch,
+  NearTokenServiceTierState,
 } from './protocol.ts'
+import { isGptModel, isServiceTier } from './protocol.ts'
 import { registerNearTokenRoutes } from './host/routes.ts'
 import type { ImageSource } from './host/wire-images.ts'
 import { NearTokenWhitelist } from './host/whitelist.ts'
@@ -518,15 +521,24 @@ export function apply(ctx: Context, config: Options): void {
       interpolate: false,
     }), 'neartoken: privacy placeholder notice')
   })
+  /** The profile home the per-conversation tables live under, when exposed. */
+  const profileHome = (): string | undefined => {
+    const profile = ctx.get('profileContext') as { home?: unknown } | undefined
+    return typeof profile?.home === 'string' ? profile.home : undefined
+  }
   // Which group each conversation routes through. The catalog lists a model
   // once, so this is the only place the choice lives: in memory for the
   // request path, and in one file under the profile home so a restart keeps
   // every conversation where the user put it.
-  const preferences = new NearTokenGroupPreferences({
-    home: () => {
-      const profile = ctx.get('profileContext') as { home?: unknown } | undefined
-      return typeof profile?.home === 'string' ? profile.home : undefined
-    },
+  const preferences = new NearTokenSessionPreferences({
+    home: profileHome,
+    logger: { warn: (message, error) => { ctx.logger.warn(message, error) } },
+  })
+  // The service tier each GPT conversation asks the site for. The same table
+  // shape as the group, in its own file: a damaged list costs one level.
+  const tiers = new NearTokenSessionPreferences({
+    home: profileHome,
+    file: 'neartoken-service-tiers.json',
     logger: { warn: (message, error) => { ctx.logger.warn(message, error) } },
   })
   const provider = new NearTokenProvider(ctx, {
@@ -554,6 +566,7 @@ export function apply(ctx: Context, config: Options): void {
     antiDegrade: () => config.antiDegrade.get(),
     privacy: () => privacy,
     groups: () => preferences,
+    serviceTiers: () => tiers,
   })
   // The whitelist lives in this plugin's own profile entry, so a save is an
   // ordinary Settings write: it persists in the profile patch and the Loader
@@ -660,6 +673,44 @@ export function apply(ctx: Context, config: Options): void {
       return { message: `${patch.model} 没有「${patch.group}」这个分组` }
     }
     await preferences.set(patch.session, patch.group)
+    return undefined
+  }
+  /**
+   * The service tier one conversation asks the site for on a GPT model.
+   * @param session - the conversation the menu belongs to.
+   * @param model - the bare model name, or an id that still names a group.
+   * @returns the choice in use, and whether the conversation made it.
+   */
+  const serviceTierState = async (session: string, model: string): Promise<NearTokenServiceTierState> => {
+    const bare = decodeRoute(model).model
+    const stored = tiers.peek(session)
+    const usable = isGptModel(bare) && isServiceTier(stored)
+    return {
+      session,
+      model: bare,
+      tier: usable && stored !== undefined ? stored : 'default',
+      chosen: usable && stored !== undefined && stored !== 'default',
+    }
+  }
+  /**
+   * Store one conversation's service tier.
+   * @param patch - the conversation, the model, and the tier to ask for.
+   * @returns the refusal message, or nothing once the choice was stored.
+   */
+  const saveServiceTier = async (
+    patch: NearTokenServiceTierPatch,
+  ): Promise<{ readonly message: string } | undefined> => {
+    const bare = decodeRoute(patch.model).model
+    // The level exists for the GPT family only: a tier stored for any other
+    // model is a field no request of that model could carry.
+    if (!isGptModel(bare)) return { message: `${bare} 不是 GPT 模型，没有服务等级` }
+    // The default tier is the absence of the field, so clearing the row is
+    // exactly what picking it means.
+    if (patch.tier === 'default') {
+      await tiers.clear(patch.session)
+      return undefined
+    }
+    await tiers.set(patch.session, patch.tier)
     return undefined
   }
   /** The masking switch, its buckets, and what one conversation sent masked. */
@@ -818,6 +869,8 @@ export function apply(ctx: Context, config: Options): void {
       saveGuard,
       group: groupState,
       saveGroup,
+      serviceTier: serviceTierState,
+      saveServiceTier,
       privacy: (sessionId) => privacyState(sessionId),
       savePrivacy,
       images: () => imageSettings.state(),

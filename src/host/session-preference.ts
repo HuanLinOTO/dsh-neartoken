@@ -1,19 +1,22 @@
 /**
- * The group each conversation routes through.
+ * One conversation's own routing preference.
  *
- * The catalog advertises one row per model, so a model's groups are routing
- * choices rather than part of its identity (see `adapter.ts`). Which group a
+ * The catalog advertises one row per model, so a model's group is a routing
+ * choice rather than part of its identity (see `adapter.ts`). Which group a
  * conversation reaches is therefore a per-conversation fact, kept here: in
  * memory for the request path and mirrored to one JSON file so a restart does
  * not reset every conversation to the catalog's fallback.
+ *
+ * The same table serves the service tier a GPT conversation asks for; each
+ * kind of choice keeps its own file, so a damaged one never costs the other.
  *
  * @module
  */
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-/** File under the profile home keeping the preferences across restarts. */
-const STORE_FILE = 'neartoken-groups.json'
+/** File under the profile home a table uses when its composition names none. */
+const DEFAULT_STORE_FILE = 'neartoken-groups.json'
 
 /** How many conversations keep a preference; the least recently chosen is dropped past it. */
 const MAX_SESSIONS = 50
@@ -22,35 +25,40 @@ const MAX_SESSIONS = 50
 const STORE_VERSION = 1
 
 /** One conversation's stored choice. */
-interface StoredGroup {
+interface StoredValue {
   /** The conversation the choice belongs to. */
   readonly session: string
-  /** The group it routes through. */
-  readonly group: string
+  /** The chosen value. */
+  readonly value: string
   /** When the choice was last made, in epoch milliseconds: the eviction order. */
   readonly at: number
 }
 
 /** What the store reads from its composition. */
-export interface NearTokenGroupPreferencesDeps {
+export interface NearTokenSessionPreferencesDeps {
   /** The profile home the file lives in; undefined when the composition exposes none. */
   home: () => string | undefined
+  /** The file under that home; one per kind of preference. */
+  file?: string
   /** Reports a failed read or write without failing the request that caused it. */
   logger?: { warn?: (message: string, error?: unknown) => void }
 }
 
 /**
  * Narrow one stored row, dropping anything a hand-edited file could break.
+ * `group` is the field this table wrote before it served more than the group,
+ * so a file from that version still restores.
  * @param value - one member of the `sessions` array.
  * @returns the row, or undefined when it is not one.
  */
-function asStoredGroup(value: unknown): StoredGroup | undefined {
+function asStoredValue(value: unknown): StoredValue | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const row = value as Record<string, unknown>
-  const { session, group, at } = row
+  const { session, at } = row
+  const stored = typeof row.value === 'string' ? row.value : row.group
   if (typeof session !== 'string' || session === '') return undefined
-  if (typeof group !== 'string' || group === '') return undefined
-  return { session, group, at: typeof at === 'number' && Number.isFinite(at) ? at : 0 }
+  if (typeof stored !== 'string' || stored === '') return undefined
+  return { session, value: stored, at: typeof at === 'number' && Number.isFinite(at) ? at : 0 }
 }
 
 /**
@@ -58,29 +66,29 @@ function asStoredGroup(value: unknown): StoredGroup | undefined {
  * @param parsed - whatever `JSON.parse` produced.
  * @returns the usable rows, in file order.
  */
-function rowsOf(parsed: unknown): StoredGroup[] {
+function rowsOf(parsed: unknown): StoredValue[] {
   if (typeof parsed !== 'object' || parsed === null) return []
   const record = parsed as Record<string, unknown>
   if (record.version !== STORE_VERSION) return []
   const sessions: unknown = record.sessions
   if (!Array.isArray(sessions)) return []
   return sessions.flatMap((entry) => {
-    const row = asStoredGroup(entry)
+    const row = asStoredValue(entry)
     return row === undefined ? [] : [row]
   })
 }
 
-/** The per-conversation group preferences the provider routes by. */
-export class NearTokenGroupPreferences {
+/** The per-conversation preferences the provider routes by. */
+export class NearTokenSessionPreferences {
   /** The live choices, keyed by conversation id. */
-  private readonly entries = new Map<string, StoredGroup>()
+  private readonly entries = new Map<string, StoredValue>()
   /** In-flight first read; every caller waits on the same one. */
   private loading: Promise<void> | undefined
   /** Tail of the write queue, so two saves never interleave. */
   private writing: Promise<void> = Promise.resolve()
 
   /** @param deps - where the file lives and where failures are reported. */
-  constructor(private readonly deps: NearTokenGroupPreferencesDeps) {}
+  constructor(private readonly deps: NearTokenSessionPreferencesDeps) {}
 
   /**
    * Read the stored file once. The request path waits on this before its first
@@ -93,33 +101,33 @@ export class NearTokenGroupPreferences {
   }
 
   /**
-   * The group one conversation routes through, as last chosen.
+   * The value one conversation chose, as last saved.
    *
    * Synchronous by design: the request path calls this once per generation and
    * must not wait on the filesystem. Call {@link ensureLoaded} first.
    * @param session - the conversation id, when the request carries one.
-   * @returns the chosen group, or undefined when this conversation chose none.
+   * @returns the chosen value, or undefined when this conversation chose none.
    */
   peek(session: string | undefined): string | undefined {
-    return session === undefined || session === '' ? undefined : this.entries.get(session)?.group
+    return session === undefined || session === '' ? undefined : this.entries.get(session)?.value
   }
 
   /**
    * Record one conversation's choice and mirror the table to disk.
    * @param session - the conversation the choice belongs to.
-   * @param group - the group to route through from now on.
+   * @param value - the value to use from now on.
    * @returns after the write landed, or was found unnecessary.
    */
-  async set(session: string, group: string): Promise<void> {
-    if (session === '' || group === '') return
+  async set(session: string, value: string): Promise<void> {
+    if (session === '' || value === '') return
     await this.ensureLoaded()
-    this.entries.set(session, { session, group, at: Date.now() })
+    this.entries.set(session, { session, value, at: Date.now() })
     this.evict()
     await this.persist()
   }
 
   /**
-   * Forget one conversation's choice, when the group it named is gone.
+   * Forget one conversation's choice, when the value it named is gone.
    * @param session - the conversation to clear.
    * @returns after the write landed, or was found unnecessary.
    */
@@ -140,7 +148,7 @@ export class NearTokenGroupPreferences {
   /** Where the table lives, when the composition exposes a profile home. */
   private path(): string | undefined {
     const home = this.deps.home()
-    return typeof home === 'string' && home !== '' ? join(home, STORE_FILE) : undefined
+    return typeof home === 'string' && home !== '' ? join(home, this.deps.file ?? DEFAULT_STORE_FILE) : undefined
   }
 
   /** Load the saved table, treating a missing or damaged file as empty. */
@@ -153,7 +161,7 @@ export class NearTokenGroupPreferences {
     } catch (error) {
       // No file yet is the normal state before a first choice.
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-        this.deps.logger?.warn?.('neartoken: could not read the stored group preferences', error)
+        this.deps.logger?.warn?.('neartoken: could not read the stored preferences', error)
       }
       return
     }
@@ -187,7 +195,7 @@ export class NearTokenGroupPreferences {
         await writeFile(staging, JSON.stringify({ version: STORE_VERSION, sessions }), 'utf8')
         await rename(staging, path)
       } catch (error) {
-        this.deps.logger?.warn?.('neartoken: could not store the group preferences', error)
+        this.deps.logger?.warn?.('neartoken: could not store the preferences', error)
       }
     })
     this.writing = write

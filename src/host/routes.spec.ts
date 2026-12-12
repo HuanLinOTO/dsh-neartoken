@@ -12,11 +12,11 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   AUTHORIZE_PATH, GUARD_PATH, IMAGES_PATH, LINK_PATH, MODELS_PATH, OPEN_PATH, REFRESH_PATH, STATUS_PATH, TOPUP_PATH,
-  USAGE_PATH,
+  SERVICE_TIER_PATH, USAGE_PATH,
 } from '../protocol.ts'
 import type {
   NearTokenGuardState, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelsState,
-  NearTokenPrivacyState, NearTokenStatus, NearTokenUsageState,
+  NearTokenPrivacyState, NearTokenServiceTierPatch, NearTokenStatus, NearTokenUsageState,
 } from '../protocol.ts'
 import { registerNearTokenRoutes } from './routes.ts'
 import { NearTokenTopupError, type NearTokenTopupInfo } from './topup.ts'
@@ -112,6 +112,7 @@ function routesOver(deps: Partial<NearTokenRouteDeps> = {}): {
   imageSaves: unknown[]
   linkSaves: NearTokenLinkPatch[]
   guardSaves: boolean[]
+  tierSaves: NearTokenServiceTierPatch[]
   opened: string[]
 } {
   const handlers = new Map<string, (req: IncomingMessage, res: ServerResponse) => Promise<void>>()
@@ -119,6 +120,7 @@ function routesOver(deps: Partial<NearTokenRouteDeps> = {}): {
   const imageSaves: unknown[] = []
   const linkSaves: NearTokenLinkPatch[] = []
   const guardSaves: boolean[] = []
+  const tierSaves: NearTokenServiceTierPatch[] = []
   const opened: string[] = []
   const ctx = {
     effect: (register: () => unknown) => register(),
@@ -144,6 +146,8 @@ function routesOver(deps: Partial<NearTokenRouteDeps> = {}): {
     saveGuard: async (enabled) => { guardSaves.push(enabled) },
     group: async (session, model) => ({ session, model, group: 'default', chosen: false, groups: ['default'] }),
     saveGroup: async () => undefined,
+    serviceTier: async (session, model) => ({ session, model, tier: 'default', chosen: false }),
+    saveServiceTier: async (patch) => { tierSaves.push(patch); return undefined },
     privacy: () => PRIVACY,
     savePrivacy: async () => undefined,
     usage: async (range) => ({ ...USAGE, range }),
@@ -158,6 +162,7 @@ function routesOver(deps: Partial<NearTokenRouteDeps> = {}): {
     imageSaves,
     linkSaves,
     guardSaves,
+    tierSaves,
     opened,
     async answer(path, req) {
       const handler = handlers.get(path)
@@ -515,7 +520,9 @@ describe('the same-origin fence', () => {
       saveGuard: async () => undefined,
     group: async (session, model) => ({ session, model, group: 'default', chosen: false, groups: ['default'] }),
     saveGroup: async () => undefined,
-      privacy: () => PRIVACY,
+    serviceTier: async (session, model) => ({ session, model, tier: 'default', chosen: false }),
+    saveServiceTier: async () => undefined,
+    privacy: () => PRIVACY,
       savePrivacy: async () => undefined,
       usage: async () => USAGE,
       topupInfo: async () => OFFER,
@@ -844,6 +851,8 @@ describe('the fence against a Host carrying connection.authentication', () => {
       saveGuard: async () => {},
     group: async (session, model) => ({ session, model, group: 'default', chosen: false, groups: ['default'] }),
     saveGroup: async () => undefined,
+    serviceTier: async (session, model) => ({ session, model, tier: 'default', chosen: false }),
+    saveServiceTier: async () => undefined,
       privacy: () => PRIVACY,
       savePrivacy: async () => {},
       usage: async (range) => ({ ...USAGE, range }),
@@ -873,5 +882,50 @@ describe('the fence against a Host carrying connection.authentication', () => {
     expect(answer.status).toBe(200)
     expect(JSON.parse(answer.body)).toEqual({ ok: true })
     expect(linkSaves).toEqual([{ direct: true }])
+  })
+})
+
+describe('service tier route', () => {
+  it('refuses a read that names no conversation', async () => {
+    const { answer } = routesOver()
+    const req = Object.assign(request('GET'), { url: `${SERVICE_TIER_PATH}?model=gpt-5.2` })
+    const { status } = await answer(SERVICE_TIER_PATH, req)
+    expect(status).toBe(400)
+  })
+
+  it('answers the level stored for a named conversation', async () => {
+    const { answer } = routesOver({
+      serviceTier: async (session, model) => ({ session, model, tier: 'ultrafast', chosen: true }),
+    })
+    const req = Object.assign(request('GET'), { url: `${SERVICE_TIER_PATH}?session=s1&model=gpt-5.2` })
+    const { status, body } = await answer(SERVICE_TIER_PATH, req)
+    expect(status).toBe(200)
+    expect(JSON.parse(body)).toEqual({ session: 's1', model: 'gpt-5.2', tier: 'ultrafast', chosen: true })
+  })
+
+  it('stores the level a post names', async () => {
+    const { answer, tierSaves } = routesOver()
+    const post = { session: 's1', model: 'gpt-5.2', tier: 'fast' }
+    const { status, body } = await answer(SERVICE_TIER_PATH, request('POST', JSON.stringify(post)))
+    expect(status).toBe(200)
+    expect(JSON.parse(body)).toEqual({ ok: true })
+    expect(tierSaves).toEqual([post])
+  })
+
+  it('refuses a level the site does not price', async () => {
+    const { answer, tierSaves } = routesOver()
+    const post = { session: 's1', model: 'gpt-5.2', tier: 'turbo' }
+    const { status } = await answer(SERVICE_TIER_PATH, request('POST', JSON.stringify(post)))
+    expect(status).toBe(400)
+    expect(tierSaves).toEqual([])
+  })
+
+  it('reports a refused choice as a conflict', async () => {
+    const { answer } = routesOver({
+      saveServiceTier: async () => ({ message: 'glm-5.3 不是 GPT 模型，没有服务等级' }),
+    })
+    const post = { session: 's1', model: 'glm-5.3', tier: 'fast' }
+    const { status } = await answer(SERVICE_TIER_PATH, request('POST', JSON.stringify(post)))
+    expect(status).toBe(409)
   })
 })

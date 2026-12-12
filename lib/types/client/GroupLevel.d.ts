@@ -1,9 +1,11 @@
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store';
 import type { ModelDirectoryState } from '@deepseek-ai/dsh-client-ui-model-selection/client';
-import type { NearTokenGroupState, NearTokenGuardState, NearTokenLinkPatch, NearTokenLinkState } from '../protocol.ts';
+import type { NearTokenGroupState, NearTokenGuardState, NearTokenLinkPatch, NearTokenLinkState, NearTokenServiceTierState, ServiceTier } from '../protocol.ts';
 /** The keyed pane these entries open; it also marks the row's own `data-model-menu-pane`. */
 export declare const GROUP_PANE_KEY = "neartoken-group";
+/** The keyed pane the service-tier row opens. */
+export declare const SERVICE_TIER_PANE_KEY = "neartoken-service-tier";
 /** What both entries read and write. */
 export interface GroupLevelFace {
     /**
@@ -48,6 +50,20 @@ export interface GroupLevelFace {
      * @param enabled - whether a Gemini-4 request body is rewritten in Chinese.
      */
     saveGuard: (enabled: boolean) => Promise<void>;
+    /**
+     * Read one conversation's service tier for one GPT model.
+     * @param sessionId - the conversation the menu belongs to.
+     * @param model - the bare model name in use.
+     * @returns the level the pane draws.
+     */
+    readTier: (sessionId: string, model: string) => Promise<NearTokenServiceTierState>;
+    /**
+     * Store one conversation's service tier.
+     * @param sessionId - the conversation the choice belongs to.
+     * @param model - the bare model name.
+     * @param tier - the tier to ask the site for from now on.
+     */
+    saveTier: (sessionId: string, model: string, tier: ServiceTier) => Promise<void>;
 }
 /**
  * The rows this plugin adds to the shipped model menu's root pane: the group
@@ -74,3 +90,13 @@ export declare function makeGroupMenuEntry(face: GroupLevelFace): ({ locked, ope
  * @returns the entry component the keyed pane slot registers.
  */
 export declare function makeGroupPane(face: GroupLevelFace): ({ locked, dismiss, reportFailure, sessionId, t, }: PropsRuntime<"conversation.input.model.pane"> & PropsLocale<"modelGroups">) => import("react").JSX.Element;
+/**
+ * The detail pane listing the service tiers one GPT model may ask for.
+ *
+ * A choice is a per-conversation routing fact like the group, not a model
+ * selection: the model stays where it is, so this pane never touches the
+ * session's stored selection.
+ * @param face - the level's own access to the Host.
+ * @returns the entry component the keyed pane slot registers.
+ */
+export declare function makeServiceTierPane(face: GroupLevelFace): ({ locked, dismiss, reportFailure, sessionId, t, }: PropsRuntime<"conversation.input.model.pane"> & PropsLocale<"modelGroups">) => import("react").JSX.Element;

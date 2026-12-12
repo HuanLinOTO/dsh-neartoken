@@ -1,4 +1,4 @@
-import type { BeginAuthorizationOutcome, NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardState, NearTokenImagesPatch, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenStatus, NearTokenTopupInfo, NearTokenUsageRange, NearTokenUsageState } from '../protocol.ts';
+import type { BeginAuthorizationOutcome, NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardState, NearTokenImagesPatch, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenStatus, NearTokenTopupInfo, NearTokenUsageRange, NearTokenUsageState, NearTokenServiceTierPatch, NearTokenServiceTierState } from '../protocol.ts';
 /**
  * A top-up call the Host refused, carrying its stable code so the page can tell
  * "this key is not a device key, reconnect" from "the site said no".
@@ -82,6 +82,17 @@ export interface NearTokenApi {
      * @param patch - the conversation, the model, and the group to route through.
      */
     saveGroup(patch: NearTokenGroupPatch): Promise<void>;
+    /**
+     * Read one conversation's service tier for one GPT model.
+     * @param sessionId - the conversation the model menu belongs to.
+     * @param model - the bare model name in use.
+     */
+    serviceTier(sessionId: string, model: string): Promise<NearTokenServiceTierState>;
+    /**
+     * Store one conversation's service tier.
+     * @param patch - the conversation, the model, and the tier to ask for.
+     */
+    saveServiceTier(patch: NearTokenServiceTierPatch): Promise<void>;
     /** Read the anti-degradation switch. */
     guard(): Promise<NearTokenGuardState>;
     /**

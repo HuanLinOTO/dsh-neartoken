@@ -40,6 +40,8 @@ export const LINK_PATH = '/neartoken/link'
 export const GUARD_PATH = '/neartoken/guard'
 /** Read one conversation's group preference; POST a new one. */
 export const GROUP_PATH = '/neartoken/group'
+/** Read one conversation's service tier; POST a new one. */
+export const SERVICE_TIER_PATH = '/neartoken/service-tier'
 
 /** The masking switch, its rule buckets, and what this conversation sent masked. */
 export const PRIVACY_PATH = '/neartoken/privacy'
@@ -365,6 +367,34 @@ export interface NearTokenGroupPatch {
   readonly group: string
 }
 
+/**
+ * The `GET /neartoken/service-tier` answer: which tier one conversation asks
+ * the site for on a GPT model.
+ *
+ * Like the group, the tier is a per-conversation routing fact rather than part
+ * of a model's identity, so the menu draws its level from this one answer.
+ */
+export interface NearTokenServiceTierState {
+  /** The conversation this answer describes. */
+  readonly session: string
+  /** The bare model name the level was read for. */
+  readonly model: string
+  /** The tier in use; `default` sends no field at all. */
+  readonly tier: ServiceTier
+  /** Whether that tier is the conversation's own choice rather than the default. */
+  readonly chosen: boolean
+}
+
+/** The `POST /neartoken/service-tier` request body. */
+export interface NearTokenServiceTierPatch {
+  /** The conversation the choice belongs to. */
+  readonly session: string
+  /** The bare model name the choice was made for. */
+  readonly model: string
+  /** The tier to ask for from now on; `default` clears the choice. */
+  readonly tier: ServiceTier
+}
+
 /** The `GET /neartoken/privacy` answer: the switch, the rule buckets, and the counts. */
 export interface NearTokenPrivacyState {
   /** Whether a request body is masked before it leaves. */
@@ -415,6 +445,53 @@ export function isGemini4(model: string): boolean {
   const at = model.lastIndexOf('::')
   const bare = (at <= 0 ? model : model.slice(at + 2)).trim().toLowerCase()
   return bare.replace(VENDOR_PREFIX, '').startsWith(GEMINI_4_PREFIX)
+}
+
+/** Model family whose requests carry a service tier: OpenAI's GPT line. */
+const GPT_FAMILY = 'gpt'
+
+/**
+ * Whether one model is a GPT the site prices a service tier for.
+ *
+ * Both halves ask this: the model seat decides whether to offer the level, and
+ * the Host decides whether a request body carries it. A bare model id and a
+ * catalog id (`"<group>::<model>"`) are both accepted.
+ * @param model - a bare model id, or a catalog id carrying a `group::` prefix.
+ * @returns true for the GPT family.
+ */
+export function isGptModel(model: string): boolean {
+  const at = model.lastIndexOf('::')
+  const bare = (at <= 0 ? model : model.slice(at + 2)).trim().toLowerCase()
+  return bare.replace(VENDOR_PREFIX, '').includes(GPT_FAMILY)
+}
+
+/**
+ * The service tiers a GPT request may ask the site for.
+ *
+ * `default` sends no field at all: the site's own routing decides, which is
+ * what every request did before this level existed.
+ */
+export const SERVICE_TIERS = ['default', 'fast', 'ultrafast'] as const
+
+/** One selectable service tier. */
+export type ServiceTier = typeof SERVICE_TIERS[number]
+
+/**
+ * @param value - any value, typically an untrusted request field.
+ * @returns true when the value names a selectable tier.
+ */
+export function isServiceTier(value: unknown): value is ServiceTier {
+  return typeof value === 'string' && (SERVICE_TIERS as readonly string[]).includes(value)
+}
+
+/**
+ * The request-body fields one tier adds. The default tier adds none, so a body
+ * is byte-identical to what it was before the level existed.
+ * @param tier - the conversation's choice.
+ * @returns the body fields to merge in, or an empty object.
+ */
+export function serviceTierFields(tier: ServiceTier | undefined): { readonly service_tier?: 'fast' | 'ultrafast' } {
+  return tier === 'fast' || tier === 'ultrafast' ? { service_tier: tier } : {}
 }
 
 /** How far back the usage overview looks. */

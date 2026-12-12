@@ -60,9 +60,11 @@
 
 分组路由按同一文档：请求头 `x-neartoken-group` 的值是 `/api/pricing` 的 `group_refs` 给出的 **`#<id>`**（纯 ASCII），分组名只用于展示；某分组没有 ref 时不发该头，按令牌自身分组路由。
 
+「分组」下面一行是**服务等级**，只在 GPT 模型（模型名含 `gpt`）上出现：默认 / Fast / UltraFast。默认**不发任何字段**；Fast 与 UltraFast 在请求体里带 `service_tier: "fast"` / `"ultrafast"`，站点再按渠道的 `allow_service_tier` 决定是否透传给上游（渠道没开时该字段会被过滤，请求照常成功）。选择按会话保存在 profile home 的 `neartoken-service-tiers.json`，与分组一样不影响模型 id、也不需要重启。
+
 设置页**最顶端**（「NearToken」标题右侧）是**端点菜单**：三个按钮是站点根、长连接端点与「自定义」（`neartoken.cc` / `direct.neartoken.cc` / 自定义），选哪个模型接口就走哪个。前两个按钮写 `directLink`；点「自定义」会展开一行地址输入框（例如 `https://api.example.com`），保存后写 `customEndpoint`（开关 + 地址），填过的地址之后一直显示在那一行，改完再点「保存」即可。自定义端点优先于另外两个按钮：开关开着、地址非空时所有模型接口都走它。页面自己的 carrier 始终留在站点根，所以切端点不会让设置页失去连接；点击立刻移动高亮，写入被站点拒绝时回滚并给出原因（地址不是 http(s) 绝对地址、或地址为空却要打开开关，都会被 Host 拒掉）。
 
-模型菜单的「分组」下面一行是**长连接端点**开关（两处写同一个 `directLink`）：打开后所有**模型接口**（`/v1/chat/completions`、`/v1/messages`、`/v1/responses`、`/v1/images/*`、Gemini 的 `/v1beta/*`）改走 `https://direct.neartoken.cc`，站点控制台的 `/api/*`（目录、用量、钱包、充值、设备授权）仍走 `baseURL`。开关写进插件配置的 `directLink`（volatile），点完立刻对下一次请求生效，不需要重启。它只出现在本插件自己的 provider 上。
+服务等级下面一行是**长连接端点**开关（两处写同一个 `directLink`）：打开后所有**模型接口**（`/v1/chat/completions`、`/v1/messages`、`/v1/responses`、`/v1/images/*`、Gemini 的 `/v1beta/*`）改走 `https://direct.neartoken.cc`，站点控制台的 `/api/*`（目录、用量、钱包、充值、设备授权）仍走 `baseURL`。开关写进插件配置的 `directLink`（volatile），点完立刻对下一次请求生效，不需要重启。它只出现在本插件自己的 provider 上。
 
 再下面一行是**使用自定义端点**开关（写 `customEndpoint.enabled`）：打开后模型接口改走设置页填的那个地址，覆盖长连接开关的选择；地址还没填时 Host 会拒绝打开并回一句「自定义端点地址还没填」，开关自己弹回去。地址只在设置页里编辑，模型菜单只负责开关。
 

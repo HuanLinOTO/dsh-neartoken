@@ -6,7 +6,7 @@
  */
 import {
   AUTHORIZE_PATH, CANCEL_PATH, GROUP_PATH, GUARD_PATH, IMAGES_PATH, LINK_PATH, LOGOUT_PATH, MODELS_PATH, OPEN_PATH,
-  PRIVACY_PATH, REFRESH_PATH, STATUS_PATH, TOPUP_PATH, USAGE_PATH,
+  PRIVACY_PATH, REFRESH_PATH, SERVICE_TIER_PATH, STATUS_PATH, TOPUP_PATH, USAGE_PATH,
 } from '../protocol.ts'
 import { adoptPrivacyState } from './privacy.ts'
 import type {
@@ -14,6 +14,7 @@ import type {
   NearTokenGuardState, NearTokenImagesPatch, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState,
   NearTokenModelsPatch, NearTokenModelsState,
   NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenStatus, NearTokenTopupInfo, NearTokenUsageRange, NearTokenUsageState,
+  NearTokenServiceTierPatch, NearTokenServiceTierState,
 } from '../protocol.ts'
 
 /**
@@ -106,6 +107,17 @@ export interface NearTokenApi {
    * @param patch - the conversation, the model, and the group to route through.
    */
   saveGroup(patch: NearTokenGroupPatch): Promise<void>
+  /**
+   * Read one conversation's service tier for one GPT model.
+   * @param sessionId - the conversation the model menu belongs to.
+   * @param model - the bare model name in use.
+   */
+  serviceTier(sessionId: string, model: string): Promise<NearTokenServiceTierState>
+  /**
+   * Store one conversation's service tier.
+   * @param patch - the conversation, the model, and the tier to ask for.
+   */
+  saveServiceTier(patch: NearTokenServiceTierPatch): Promise<void>
   /** Read the anti-degradation switch. */
   guard(): Promise<NearTokenGuardState>
   /**
@@ -273,6 +285,20 @@ export function createNearTokenApi(fetcher: Fetch = (input, init) => fetch(input
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(patch satisfies NearTokenGroupPatch),
+      })
+      if (!response.ok) throw await failureOf(response)
+    },
+    async serviceTier(sessionId, model) {
+      const query = `?session=${encodeURIComponent(sessionId)}&model=${encodeURIComponent(model)}`
+      return await jsonOf<NearTokenServiceTierState>(
+        await fetcher(`${SERVICE_TIER_PATH}${query}`, { headers: { accept: 'application/json' } }),
+      )
+    },
+    async saveServiceTier(patch) {
+      const response = await fetcher(SERVICE_TIER_PATH, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(patch satisfies NearTokenServiceTierPatch),
       })
       if (!response.ok) throw await failureOf(response)
     },
