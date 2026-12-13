@@ -31,6 +31,7 @@ import { NearTokenSessionPreferences } from './host/session-preference.ts'
 import { NearTokenProvider } from './host/provider-mount.ts'
 import { decodeRoute } from './host/route-id.ts'
 import { groupOffers } from './host/model-labels.ts'
+import { resolveOffering } from './host/chat-select.ts'
 import { DEFAULT_DIRECT_ENDPOINT, relayBaseURL as resolveRelayBaseURL } from './host/relay.ts'
 import { openInSystemBrowser } from './host/browser.ts'
 import type {
@@ -648,15 +649,20 @@ export function apply(ctx: Context, config: Options): void {
    */
   const groupState = async (session: string, model: string): Promise<NearTokenGroupState> => {
     const bare = decodeRoute(model).model
-    const routes = (await provider.catalog()).filter(route => route.model === bare)
-    const { groups, ratios } = groupOffers(routes)
-    const stored = preferences.peek(session)
-    const chosen = stored !== undefined && groups.includes(stored)
+    const offerings = (await provider.catalog()).filter(route => route.model === bare)
+    const { groups, ratios } = groupOffers(offerings)
+    // The same rule the request path uses, so the group this page states is the
+    // group the next request reaches: the stored choice by reference, then by
+    // name, then the catalog's first offering once that group is gone.
+    const stored = preferences.peekChoice(session)
+    const match = resolveOffering(offerings, stored)
     return {
       session,
       model: bare,
-      group: chosen && stored !== undefined ? stored : (groups[0] ?? ''),
-      chosen,
+      group: match?.route.group ?? '',
+      // The first offering answering is the fallback, not the choice: the row
+      // says so rather than claiming a group nobody picked.
+      chosen: stored !== undefined && match !== undefined && match.reason !== 'first',
       groups,
       ratios,
     }
@@ -667,13 +673,18 @@ export function apply(ctx: Context, config: Options): void {
    * @returns the refusal message, or nothing once the choice was stored.
    */
   const saveGroup = async (patch: NearTokenGroupPatch): Promise<{ readonly message: string } | undefined> => {
-    const state = await groupState(patch.session, patch.model)
+    const bare = decodeRoute(patch.model).model
+    const offerings = (await provider.catalog()).filter(route => route.model === bare)
     // A group the model does not offer would route every later request to no
     // offering at all, so the refusal lands here where the menu can show it.
-    if (!state.groups.includes(patch.group)) {
+    const picked = offerings.find(route => route.group === patch.group)
+    if (picked === undefined) {
       return { message: `${patch.model} 没有「${patch.group}」这个分组` }
     }
-    await preferences.set(patch.session, patch.group)
+    // The reference rides along with the name: the site keeps it across a
+    // rename, so a renamed group keeps this conversation instead of dropping it
+    // onto whatever the catalog happens to list first.
+    await preferences.set(patch.session, patch.group, picked.groupRef)
     return undefined
   }
   /**
@@ -913,12 +924,16 @@ export function apply(ctx: Context, config: Options): void {
     saveLink,
     guard,
     saveGuard,
-    saveGroup: async (sessionId, _model, group) => {
+    saveGroup: async (sessionId, model, group) => {
       // The panel's groups come from the catalog it just drew, so the choice
       // needs no second validation here; a scope without a conversation
       // remembers nothing and still switches the model.
       if (sessionId === undefined) return
-      await preferences.set(sessionId, group)
+      const bare = decodeRoute(model).model
+      const picked = (await provider.catalog()).find(route => route.model === bare && route.group === group)
+      // The reference rides along exactly as it does from the settings page: a
+      // renamed group then keeps this conversation where the panel put it.
+      await preferences.set(sessionId, group, picked?.groupRef)
     },
     selectModel: async (sessionId, selection) => {
       // A panel outside a conversation has no Session to change, and silently

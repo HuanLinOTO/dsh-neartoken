@@ -26,6 +26,29 @@ export interface ChatModel {
 }
 /** Why {@link bestVariant} picked what it picked; the tests read it. */
 export type MatchReason = 'current' | 'tier' | 'first';
+/**
+ * One conversation's stored group choice: the name it was shown under, and the
+ * site's stable reference for it when that was known at save time.
+ *
+ * The name is display text the site may rename; the reference is the identity
+ * that survives a rename (see `group_registry.go` on the site). A choice
+ * carrying both keeps routing to the same group after a rename, and one saved
+ * before references were stored still resolves by name.
+ */
+export interface GroupChoice {
+    /** The group name the choice was made under. */
+    readonly value: string;
+    /** The site's reference (`"#7"`) for that group, when the catalog stated one. */
+    readonly ref?: string;
+}
+/** Why {@link resolveOffering} picked what it picked. */
+export type OfferingReason = 'ref' | 'group' | 'first';
+/** One resolved offering plus the rule that chose it. */
+export interface OfferingMatch {
+    readonly route: NearTokenRoute;
+    /** `ref`/`group`: the choice itself; `tier`: its badge tier; `first`: catalog order. */
+    readonly reason: OfferingReason;
+}
 /** One variant choice and the rule that made it. */
 export interface VariantMatch {
     readonly variant: ChatVariant;
@@ -125,6 +148,20 @@ export declare function bestVariant(variants: readonly ChatVariant[], currentGro
  * @returns the effort to submit, or undefined for an offering without reasoning.
  */
 export declare function effortFor(variant: ChatVariant | undefined, previous: string | undefined): string | undefined;
+/**
+ * Pick the offering one conversation's stored choice routes to.
+ *
+ * The reference wins because it is the identity the site keeps across a
+ * rename; the name follows so a choice saved before references were stored
+ * still resolves. A group that is gone — deleted, or no longer offered for this
+ * model — leaves the conversation on the catalog's first offering, which is the
+ * stable order the menu and the caption already state, instead of a guess at
+ * what the old group's tier meant.
+ * @param offerings - every offering of one model, in catalog order.
+ * @param choice - the conversation's stored choice, if it made one.
+ * @returns the offering and the rule that chose it, or undefined for no offerings.
+ */
+export declare function resolveOffering(offerings: readonly NearTokenRoute[], choice: GroupChoice | undefined): OfferingMatch | undefined;
 /**
  * Render one bare model name the way both pickers show it: hyphens become
  * separators and every word is capitalized, so `claude-opus-5-c` reads

@@ -24,7 +24,8 @@ import type { NearTokenRoute } from './pricing.ts'
 import {
   contextWindowOf, defaultReasoningLevel, inputModalitiesOf, maxTokensOf, reasoningLevels,
 } from './model-caps.ts'
-import { displayModelName, foldRoutes, groupLabel, groupRatioLabel } from './chat-select.ts'
+import { displayModelName, foldRoutes, groupLabel, groupRatioLabel, resolveOffering } from './chat-select.ts'
+import type { GroupChoice } from './chat-select.ts'
 import type { NearTokenSessionPreferences } from './session-preference.ts'
 import { effortLabel, modelDescription } from './model-labels.ts'
 import type { ModalitySources, ReasoningSources } from './model-caps.ts'
@@ -300,7 +301,12 @@ export class NearTokenAdapter extends LlmAdapter {
     const sessionId = sessionKeyOf(options)
     const preferences = this.deps.groups?.()
     await preferences?.ensureLoaded()
-    const preferred = inlineGroup ?? preferences?.peek(sessionId)
+    // An id that still names a group outranks the stored choice; otherwise the
+    // choice carries both the name the human saw and the site's reference, so a
+    // group the site renamed keeps routing where it was put (see chat-select).
+    const choice: GroupChoice | undefined = inlineGroup === undefined
+      ? preferences?.peekChoice(sessionId)
+      : { value: inlineGroup }
     // The service tier is a per-conversation choice too, and only the GPT family
     // carries one. The default tier adds no field, so a conversation that never
     // chose one sends exactly the body this adapter always sent.
@@ -308,10 +314,10 @@ export class NearTokenAdapter extends LlmAdapter {
     await tierStore?.ensureLoaded()
     const storedTier = tierStore?.peek(sessionId)
     const tierFields = isGptModel(model) && isServiceTier(storedTier) ? serviceTierFields(storedTier) : {}
-    const route = (preferred === undefined
-      ? undefined
-      : routes.find(entry => entry.model === model && entry.group === preferred))
-      ?? routes.find(entry => entry.model === model)
+    // The offering this request routes to: the conversation's own choice by
+    // reference, then by name, and the catalog's first offering once that group
+    // is gone — the same order the menu and the caption state.
+    const route = resolveOffering(routes.filter(entry => entry.model === model), choice)?.route
     const groupRef = route?.groupRef
     // What the site declared for this route wins over the model's family name,
     // and a route it declared stateful continues the turn it stored.

@@ -30,8 +30,22 @@ interface StoredValue {
   readonly session: string
   /** The chosen value. */
   readonly value: string
+  /**
+   * The identity behind the value, when the caller knew one: a group's stable
+   * reference. The value is display text the site may rename; this is what keeps
+   * a conversation on the same group across a rename.
+   */
+  readonly ref?: string
   /** When the choice was last made, in epoch milliseconds: the eviction order. */
   readonly at: number
+}
+
+/** One conversation's choice as the request path reads it. */
+export interface SessionChoice {
+  /** The chosen value. */
+  readonly value: string
+  /** The identity behind it, when the choice recorded one. */
+  readonly ref?: string
 }
 
 /** What the store reads from its composition. */
@@ -58,7 +72,13 @@ function asStoredValue(value: unknown): StoredValue | undefined {
   const stored = typeof row.value === 'string' ? row.value : row.group
   if (typeof session !== 'string' || session === '') return undefined
   if (typeof stored !== 'string' || stored === '') return undefined
-  return { session, value: stored, at: typeof at === 'number' && Number.isFinite(at) ? at : 0 }
+  const ref = typeof row.ref === 'string' && row.ref !== '' ? row.ref : undefined
+  return {
+    session,
+    value: stored,
+    ...ref === undefined ? {} : { ref },
+    at: typeof at === 'number' && Number.isFinite(at) ? at : 0,
+  }
 }
 
 /**
@@ -84,6 +104,8 @@ export class NearTokenSessionPreferences {
   private readonly entries = new Map<string, StoredValue>()
   /** In-flight first read; every caller waits on the same one. */
   private loading: Promise<void> | undefined
+  /** Whether the stored file was read; the request path never reads it twice. */
+  private loaded = false
   /** Tail of the write queue, so two saves never interleave. */
   private writing: Promise<void> = Promise.resolve()
 
@@ -96,7 +118,13 @@ export class NearTokenSessionPreferences {
    * @returns after the first read settled, whether or not it found a file.
    */
   async ensureLoaded(): Promise<void> {
-    this.loading ??= this.restore().finally(() => { this.loading = undefined })
+    if (this.loaded) return
+    this.loading ??= this.restore().finally(() => {
+      // Read once. A second read would overwrite a choice this process already
+      // recorded with whatever the file said a moment earlier.
+      this.loaded = true
+      this.loading = undefined
+    })
     return this.loading
   }
 
@@ -109,21 +137,54 @@ export class NearTokenSessionPreferences {
    * @returns the chosen value, or undefined when this conversation chose none.
    */
   peek(session: string | undefined): string | undefined {
-    return session === undefined || session === '' ? undefined : this.entries.get(session)?.value
+    return this.peekChoice(session)?.value
+  }
+
+  /**
+   * The value and the identity one conversation chose, as last saved.
+   *
+   * Reading counts as use: it moves the conversation to the young end of the
+   * eviction order, so a conversation that keeps routing is never the one
+   * dropped when the table is full.
+   * @param session - the conversation id, when the request carries one.
+   * @returns the choice, or undefined when this conversation chose none.
+   */
+  peekChoice(session: string | undefined): SessionChoice | undefined {
+    if (session === undefined || session === '') return undefined
+    const entry = this.entries.get(session)
+    if (entry === undefined) return undefined
+    this.touch(session, entry)
+    return entry.ref === undefined ? { value: entry.value } : { value: entry.value, ref: entry.ref }
   }
 
   /**
    * Record one conversation's choice and mirror the table to disk.
    * @param session - the conversation the choice belongs to.
    * @param value - the value to use from now on.
+   * @param ref - the identity behind that value, when the caller knows one.
    * @returns after the write landed, or was found unnecessary.
    */
-  async set(session: string, value: string): Promise<void> {
+  async set(session: string, value: string, ref?: string): Promise<void> {
     if (session === '' || value === '') return
     await this.ensureLoaded()
-    this.entries.set(session, { session, value, at: Date.now() })
+    const stored: StoredValue = {
+      session,
+      value,
+      ...ref === undefined || ref === '' ? {} : { ref },
+      at: Date.now(),
+    }
+    this.entries.set(session, stored)
     this.evict()
     await this.persist()
+  }
+
+  /**
+   * Move one entry to the young end of the eviction order.
+   * @param session - the conversation that was just read.
+   * @param entry - its stored row.
+   */
+  private touch(session: string, entry: StoredValue): void {
+    this.entries.set(session, { ...entry, at: Date.now() })
   }
 
   /**

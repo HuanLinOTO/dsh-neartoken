@@ -303,6 +303,53 @@ export function parsePricing(value: unknown): NearTokenPricing {
   return { models, groupRatio: ratio, groupDescription: description, groupRefs: refs }
 }
 
+/**
+ * Rank one route by its group's registry identity, for a stable catalog order.
+ *
+ * The site builds `enable_groups` by walking a Go map (`types.Set.Items()`), so
+ * the same group set answers a different order every time it rebuilds its
+ * pricing. Anything reading "the model's first offering" — the catalog caption,
+ * the menu's fallback group, and the request path of a conversation that never
+ * chose a group — would then move to another group on that rebuild. The
+ * registry reference is the one ordering key the site keeps across a rename and
+ * hands out increasing, so an order built on it changes only when the group set
+ * itself changes.
+ * @param route - one (group, model) route.
+ * @returns the reference number, or infinity for a group without one.
+ */
+function refRank(route: NearTokenRoute): number {
+  const ref = route.groupRef
+  if (ref === undefined || !GROUP_REF_PATTERN.test(ref)) return Number.POSITIVE_INFINITY
+  const id = Number.parseInt(ref.slice(1), 10)
+  return Number.isSafeInteger(id) ? id : Number.POSITIVE_INFINITY
+}
+
+/**
+ * Order every model's offerings by group identity instead of by the order the
+ * site happened to iterate its map in.
+ * @param routes - every (group, model) route, in whatever order the site sent.
+ * @returns the same routes, each model's offerings in a stable order.
+ */
+export function stableCatalogOrder(routes: readonly NearTokenRoute[]): readonly NearTokenRoute[] {
+  const byModel = new Map<string, NearTokenRoute[]>()
+  for (const route of routes) {
+    const listed = byModel.get(route.model)
+    if (listed === undefined) byModel.set(route.model, [route])
+    else listed.push(route)
+  }
+  const ordered: NearTokenRoute[] = []
+  for (const listed of byModel.values()) {
+    ordered.push(...listed.sort((left, right) => {
+      const leftRank = refRank(left)
+      const rightRank = refRank(right)
+      if (leftRank !== rightRank) return leftRank < rightRank ? -1 : 1
+      if (left.group === right.group) return 0
+      return left.group < right.group ? -1 : 1
+    }))
+  }
+  return ordered
+}
+
 /** The public catalog: what an anonymous visitor may buy. */
 const PUBLIC_PRICING_PATH = '/api/pricing'
 
@@ -326,7 +373,7 @@ function keyFingerprint(key: string): string {
 
 /** Loads and caches the pricing payload for one adapter instance. */
 export class PricingDirectory {
-  private cache: { at: number; identity: string; routes: readonly NearTokenRoute[] } | undefined
+  private cache: { at: number; identity: string; routes: readonly NearTokenRoute[]; account: boolean } | undefined
   private inflight: { identity: string; promise: Promise<readonly NearTokenRoute[]> } | undefined
 
   /**
@@ -371,9 +418,18 @@ export class PricingDirectory {
     // shared promise is only reused inside the same account.
     if (this.inflight !== undefined && this.inflight.identity === identity) return this.inflight.promise
     const promise = this.readCatalog(key)
-      .then((routes) => {
-        this.cache = { at: Date.now(), identity, routes }
-        return routes
+      .then((loaded) => {
+        // The account view is the only catalog that carries the groups this
+        // account alone may bill. A public fallback that replaced it would drop
+        // those groups for a whole TTL, which reads to the human as a
+        // conversation jumping to a group nobody picked, so the previous account
+        // load keeps serving while the site's own route is unreachable.
+        if (!loaded.account && this.cache?.account === true && this.cache.identity === identity) {
+          this.cache = { ...this.cache, at: Date.now() }
+          return this.cache.routes
+        }
+        this.cache = { at: Date.now(), identity, routes: loaded.routes, account: loaded.account }
+        return loaded.routes
       })
       .catch((error: unknown) => {
         this.ctx.logger.warn('neartoken: pricing load failed', error)
@@ -388,12 +444,15 @@ export class PricingDirectory {
   /**
    * Read one catalog, preferring the account's own view.
    * @param key - the stored relay key, or undefined while signed out.
-   * @returns the routes the site published for this caller.
+   * @returns the routes the site published for this caller, and whether they
+   * came from the account route rather than the public fallback.
    */
-  private async readCatalog(key: string | undefined): Promise<readonly NearTokenRoute[]> {
+  private async readCatalog(
+    key: string | undefined,
+  ): Promise<{ readonly routes: readonly NearTokenRoute[]; readonly account: boolean }> {
     if (key !== undefined) {
       try {
-        return await this.fetchRoutes(ACCOUNT_PRICING_PATH, { accept: 'application/json', authorization: `Bearer ${key}` })
+        return { routes: await this.fetchRoutes(ACCOUNT_PRICING_PATH, { accept: 'application/json', authorization: `Bearer ${key}` }), account: true }
       } catch (error) {
         // A deployment older than the account route, or a key it refuses: the
         // public catalog still offers every model the account can bill, minus
@@ -401,7 +460,7 @@ export class PricingDirectory {
         this.ctx.logger.warn('neartoken: account catalog unavailable, falling back to the public one', error)
       }
     }
-    return await this.fetchRoutes(PUBLIC_PRICING_PATH, { accept: 'application/json' })
+    return { routes: await this.fetchRoutes(PUBLIC_PRICING_PATH, { accept: 'application/json' }), account: false }
   }
 
   /**
@@ -412,6 +471,7 @@ export class PricingDirectory {
   private async fetchRoutes(path: string, headers: Record<string, string>): Promise<readonly NearTokenRoute[]> {
     const response = await fetch(`${this.baseURL()}${path}`, { headers })
     if (!response.ok) throw new Error(`${path} answered ${response.status}`)
-    return expandRoutes(parsePricing(await response.json()))
+    // The site states the group set, not its order (see `stableCatalogOrder`).
+    return stableCatalogOrder(expandRoutes(parsePricing(await response.json())))
   }
 }

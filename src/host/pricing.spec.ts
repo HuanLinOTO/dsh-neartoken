@@ -5,7 +5,8 @@
  * the site's answer, including the non-latin1 group names it really uses.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PricingDirectory, expandRoutes, parsePricing } from './pricing.ts'
+import { PricingDirectory, expandRoutes, parsePricing, stableCatalogOrder } from './pricing.ts'
+import type { NearTokenRoute } from './pricing.ts'
 
 /** One pricing answer with a referred group, an unreferred one, and a ratio table. */
 const payload = {
@@ -262,6 +263,53 @@ describe('expandRoutes', () => {
   })
 })
 
+describe('stableCatalogOrder', () => {
+  /**
+   * One offering, spelled the way the directory mints it.
+   * @param group - the group name the site publishes.
+   * @param ref - the group's routing reference, when it has one.
+   * @returns the route.
+   */
+  function offering(group: string, ref?: string): NearTokenRoute {
+    return {
+      id: `${group}::deepseek-flash`,
+      name: `deepseek-flash @ ${group}`,
+      description: '分组倍率 1x',
+      group,
+      ...ref === undefined ? {} : { groupRef: ref },
+      model: 'deepseek-flash',
+    }
+  }
+
+  it('orders a model by group identity, whatever order the site iterated', () => {
+    const one = [
+      offering('[Internal] DeepSeek Cyber', '#91'),
+      offering('[低价] DeepSeek', '#16'),
+      offering('[Shadow] DeepSeek 1017', '#92'),
+    ]
+    const other = [one[2]!, one[0]!, one[1]!]
+    expect(stableCatalogOrder(one).map(route => route.group))
+      .toEqual(['[低价] DeepSeek', '[Internal] DeepSeek Cyber', '[Shadow] DeepSeek 1017'])
+    expect(stableCatalogOrder(other).map(route => route.group))
+      .toEqual(stableCatalogOrder(one).map(route => route.group))
+  })
+
+  it('keeps a group without a reference after the ones that have one', () => {
+    const routes = [offering('unreferred'), offering('[低价] DeepSeek', '#16')]
+    expect(stableCatalogOrder(routes).map(route => route.group))
+      .toEqual(['[低价] DeepSeek', 'unreferred'])
+  })
+
+  it('leaves each model with its own rows', () => {
+    const routes = [
+      { ...offering('[低价] DeepSeek', '#16'), id: 'a::m1', name: 'm1 @ a', model: 'm1' },
+      { ...offering('[Internal] DeepSeek Cyber', '#91'), id: 'b::m2', name: 'm2 @ b', model: 'm2' },
+    ]
+    // Each model keeps one row, and its own offering survives the pass.
+    expect(stableCatalogOrder(routes).map(route => route.model)).toEqual(['m1', 'm2'])
+  })
+})
+
 describe('PricingDirectory', () => {
   /** One catalog answer, shaped like the site's. */
   const catalogBody = {
@@ -323,5 +371,26 @@ describe('PricingDirectory', () => {
     await pricing.catalog()
     expect(calls.map(call => call.authorization)).toEqual(['Bearer sk-first', 'Bearer sk-second'])
   })
-})
 
+  it('keeps the account catalog when a later load only has the public one', async () => {
+    // The groups only this account can bill must not vanish because one reload
+    // could not reach the account route: that is what a conversation jumping to
+    // a group nobody picked looks like.
+    let accountUp = true
+    stubFetch((url) => {
+      if (url.endsWith('/api/dsh/device/pricing')) {
+        return accountUp
+          ? new Response(JSON.stringify(catalogBody), { status: 200 })
+          : new Response('', { status: 503 })
+      }
+      return new Response(JSON.stringify({ data: [{ model_name: 'glm-5.3', enable_groups: ['default'] }] }), { status: 200 })
+    })
+    // A zero TTL makes every read a reload.
+    const pricing = new PricingDirectory({ logger: { warn: () => {} } }, () => 'https://site.test', () => 0, async () => 'sk-account')
+    const first = await pricing.catalog()
+    expect(first.map(route => route.group)).toEqual(['default', '内部'])
+    accountUp = false
+    const second = await pricing.catalog()
+    expect(second.map(route => route.group)).toEqual(['default', '内部'])
+  })
+})

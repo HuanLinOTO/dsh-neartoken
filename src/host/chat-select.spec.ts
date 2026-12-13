@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import type { NearTokenRoute } from './pricing.ts'
 import {
   bestVariant, displayModelName, effortFor, foldRoutes, groupBadges, groupLabel, groupName, groupRatioLabel,
-  modelRouteId, ratioOf, splitRouteId, variantOf,
+  modelRouteId, ratioOf, resolveOffering, splitRouteId, variantOf,
 } from './chat-select.ts'
 
 /**
@@ -243,5 +243,44 @@ describe('displayModelName', () => {
   it('leaves a name without hyphens as one capitalized word', () => {
     expect(displayModelName('grok')).toBe('Grok')
     expect(displayModelName('gemini-4-neon')).toBe('Gemini 4 Neon')
+  })
+})
+
+describe('resolveOffering', () => {
+  /** One model offered by four groups, the way the site lists it. */
+  const flash: readonly NearTokenRoute[] = [
+    route('[低价] DeepSeek', 'deepseek-flash', '分组倍率 0.1x', { groupRef: '#16' }),
+    route('[Internal] DeepSeek Cyber', 'deepseek-flash', '分组倍率 0.2x', { groupRef: '#91' }),
+    route('[低价][满血] DeepSeek 1017', 'deepseek-flash', '分组倍率 0.4x', { groupRef: '#38' }),
+    route('[低价][满血] GLM', 'deepseek-flash', '分组倍率 0.5x', { groupRef: '#6' }),
+  ]
+
+  it('routes by reference when the group was renamed underneath the choice', () => {
+    // The site renamed #91; the stored name is stale and the reference is not.
+    const match = resolveOffering(flash, { value: '[自部署] DeepSeek UltraFast', ref: '#91' })
+    expect(match?.route.group).toBe('[Internal] DeepSeek Cyber')
+    expect(match?.reason).toBe('ref')
+  })
+
+  it('routes by name for a choice stored before references were kept', () => {
+    const match = resolveOffering(flash, { value: '[低价][满血] DeepSeek 1017' })
+    expect(match?.route.groupRef).toBe('#38')
+    expect(match?.reason).toBe('group')
+  })
+
+  it('falls to the first offering once the chosen group is gone', () => {
+    // Deleted, or no longer offered for this model: the menu's first row is the
+    // group this conversation reaches now, not a guess at what its old tier was.
+    const match = resolveOffering(flash, { value: '[自部署] 向量模型', ref: '#89' })
+    expect(match?.route.group).toBe('[低价] DeepSeek')
+    expect(match?.reason).toBe('first')
+  })
+
+  it('takes the first offering for a conversation that never chose', () => {
+    expect(resolveOffering(flash, undefined)?.reason).toBe('first')
+  })
+
+  it('answers nothing for a model offered nowhere', () => {
+    expect(resolveOffering([], { value: 'default' })).toBeUndefined()
   })
 })

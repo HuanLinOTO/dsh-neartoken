@@ -112,6 +112,13 @@ export declare function expandRoutes(pricing: NearTokenPricing): readonly NearTo
  * @returns the normalized payload.
  */
 export declare function parsePricing(value: unknown): NearTokenPricing;
+/**
+ * Order every model's offerings by group identity instead of by the order the
+ * site happened to iterate its map in.
+ * @param routes - every (group, model) route, in whatever order the site sent.
+ * @returns the same routes, each model's offerings in a stable order.
+ */
+export declare function stableCatalogOrder(routes: readonly NearTokenRoute[]): readonly NearTokenRoute[];
 /** Loads and caches the pricing payload for one adapter instance. */
 export declare class PricingDirectory {
     private readonly ctx;
@@ -149,7 +156,8 @@ export declare class PricingDirectory {
     /**
      * Read one catalog, preferring the account's own view.
      * @param key - the stored relay key, or undefined while signed out.
-     * @returns the routes the site published for this caller.
+     * @returns the routes the site published for this caller, and whether they
+     * came from the account route rather than the public fallback.
      */
     private readCatalog;
     /**
