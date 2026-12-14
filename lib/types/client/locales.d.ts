@@ -70,6 +70,7 @@ export declare const zh: {
     'empty.models': string;
     'empty.groups': string;
     'group.loading': string;
+    'group.incomplete': string;
     'group.failed': string;
     'empty.serviceTiers': string;
     'serviceTier.loading': string;
@@ -258,6 +259,7 @@ export declare const en: {
     'empty.models': string;
     'empty.groups': string;
     'group.loading': string;
+    'group.incomplete': string;
     'group.failed': string;
     'empty.serviceTiers': string;
     'serviceTier.loading': string;
