@@ -129,6 +129,22 @@ function hasFunctionName(name: unknown): name is string {
 }
 
 /**
+ * Whether one message carries nothing but text.
+ *
+ * The system slot holds text only, so a leading system message carrying any
+ * other block — an inline image, say — has to stay in `contents`, where every
+ * part survives as it was given.
+ * @param content - the message's content blocks.
+ * @returns true when every block is a text block.
+ */
+function textOnly(content: readonly unknown[]): boolean {
+  return content.every((block) => {
+    if (typeof block !== 'object' || block === null) return false
+    return (block as { type?: string }).type === 'text'
+  })
+}
+
+/**
  * Remove a replayed tool call the upstream never named, and the result it drew.
  *
  * A build of this wire before the stream-side name check assembled a call whose
@@ -394,13 +410,32 @@ export function serializeRequest(
   const messages = withoutNamelessToolCalls(options.messages)
   const toolNames = toolNamesOf(messages)
   const callIds = usesCallIds(model)
+  // The harness system prompt arrives as the leading system-role message of a
+  // loop-built request; `options.system` carries one only for a one-shot call.
+  // A system prompt left in `contents` is read as user text, so the leading run
+  // moves to genai's own system slot. Only the leading run: a system update the
+  // harness appends mid-conversation has no system role to land in after the
+  // first turn, and lifting it would reorder it ahead of the history it revises.
+  const systemTexts: string[] = []
+  if (options.system !== undefined && options.system.length > 0) systemTexts.push(options.system)
+  let start = 0
+  while (start < messages.length) {
+    const message = messages[start]
+    if (message.role !== 'system') break
+    const content = message.content as readonly unknown[]
+    if (!textOnly(content)) break
+    const text = textOf(content)
+    if (text !== '') systemTexts.push(text)
+    start += 1
+  }
+  const systemText = systemTexts.join('\n\n')
   const contents: WireContent[] = []
   // A functionCall turn is answered by functionResponse parts in the single user
   // turn that follows it. One user turn per tool result instead leaves the counts
   // mismatched, and the gateway refuses the request with a 400 asking for as many
   // function responses as function calls.
   let batch: Record<string, unknown>[] | null = null
-  for (const message of messages) {
+  for (const message of messages.slice(start)) {
     if (message.role === 'tool') {
       if (batch === null) {
         batch = []
@@ -419,11 +454,14 @@ export function serializeRequest(
   if (options.stop !== undefined && options.stop.length > 0) generationConfig.stopSequences = options.stop
   const thinking = thinkingConfigOf(model, options.reasoningEffort)
   if (thinking !== undefined) generationConfig.thinkingConfig = thinking
+  // A body with no contents is refused, so a prompt made of system text alone
+  // keeps it as a user turn instead of moving it to a slot the body cannot hold
+  // on its own.
+  const inSystemSlot = systemText !== '' && contents.length > 0
+  if (systemText !== '' && !inSystemSlot) contents.push({ role: 'user', parts: [{ text: systemText }] })
   const body: Record<string, unknown> = { contents }
   if (Object.keys(generationConfig).length > 0) body.generationConfig = generationConfig
-  if (options.system !== undefined && options.system.length > 0) {
-    body.systemInstruction = { parts: [{ text: options.system }] }
-  }
+  if (inSystemSlot) body.systemInstruction = { parts: [{ text: systemText }] }
   if (options.tools !== undefined && options.tools.length > 0) {
     body.tools = [{
       functionDeclarations: options.tools.map(tool => ({

@@ -10,7 +10,9 @@
  */
 import { describe, expect, it } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { createAssistantMessage, createToolResultMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
+import {
+  createAssistantMessage, createSystemMessage, createToolResultMessage, createUserMessage,
+} from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, StreamChunk, ToolCallId } from '@deepseek-ai/dsh-llm'
 import { parseSse as parseChat, serializeRequest as serializeChat } from './openai-wire.ts'
 import { parseSse as parseAnthropic, serializeRequest as serializeAnthropic } from './anthropic-wire.ts'
@@ -535,6 +537,60 @@ describe('genai wire', () => {
     }, 'gemini-4-argon')
     const contents = body.contents as Array<{ role: string; parts: Array<Record<string, unknown>> }>
     expect(contents.map(content => content.role)).toEqual(['user', 'model', 'user', 'user', 'user'])
+  })
+
+  it('moves the harness system prompt to the system slot', () => {
+    // A loop-built request carries the system prompt as its leading system-role
+    // message; left in `contents` the model reads it as user text.
+    const body = serializeGenai({
+      ...request(),
+      messages: [
+        createSystemMessage('be brief'),
+        createUserMessage({ content: [{ type: 'text', text: 'hi' }], source: { kind: 'user' } }),
+      ],
+    }, 'gemini-4-argon')
+    expect(body.systemInstruction).toEqual({ parts: [{ text: 'be brief' }] })
+    expect(body.contents).toEqual([{ role: 'user', parts: [{ text: 'hi' }] }])
+  })
+
+  it('keeps a system update the harness appends mid-conversation in place', () => {
+    // genai has no system role after the first turn, and lifting the update to
+    // the head would reorder it ahead of the history it revises.
+    const body = serializeGenai({
+      ...request(),
+      messages: [
+        createSystemMessage('first'),
+        createUserMessage({ content: [{ type: 'text', text: 'hi' }], source: { kind: 'user' } }),
+        createSystemMessage('replacement rule'),
+        createUserMessage({ content: [{ type: 'text', text: 'again' }], source: { kind: 'user' } }),
+      ],
+    }, 'gemini-4-argon')
+    expect(body.systemInstruction).toEqual({ parts: [{ text: 'first' }] })
+    expect(body.contents).toEqual([
+      { role: 'user', parts: [{ text: 'hi' }] },
+      { role: 'user', parts: [{ text: 'replacement rule' }] },
+      { role: 'user', parts: [{ text: 'again' }] },
+    ])
+  })
+
+  it('keeps a prompt of system text alone as a user turn', () => {
+    // genai refuses a body without contents, so the text must not leave with the
+    // system slot.
+    const body = serializeGenai({ ...request(), messages: [createSystemMessage('be brief')] }, 'gemini-4-argon')
+    expect(body.systemInstruction).toBeUndefined()
+    expect(body.contents).toEqual([{ role: 'user', parts: [{ text: 'be brief' }] }])
+  })
+
+  it('puts a one-shot system ahead of the leading system message', () => {
+    const body = serializeGenai({
+      ...request(),
+      system: 'one-shot',
+      messages: [
+        createSystemMessage('loop'),
+        createUserMessage({ content: [{ type: 'text', text: 'hi' }], source: { kind: 'user' } }),
+      ],
+    }, 'gemini-4-argon')
+    expect(body.systemInstruction).toEqual({ parts: [{ text: 'one-shot\n\nloop' }] })
   })
 
   it('requests thought parts when a reasoning effort was chosen', () => {
