@@ -16,12 +16,11 @@ import type { ModelDirectory } from '@deepseek-ai/dsh-client-ui-model-selection/
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ModelSelectionValue, SharedPickerModule } from './unified-model.ts'
 import { decodeRoute } from '../host/route-id.ts'
-import type { NearTokenModelEntry } from '../protocol.ts'
 import type { NearTokenApi } from './api.ts'
 import { badgeOf, isGroupedProvider } from './groups.ts'
 import { GroupTag } from './group-tags.tsx'
 import { ProviderOptions } from './ProviderOptions.tsx'
-import { withBillingGroups } from './billing-groups.ts'
+import { type BillingSnapshot, billingSnapshot, withBillingGroups } from './billing-groups.ts'
 import css from './SharedPicker.module.css'
 
 /** What the seat hands the picker: the Host API, the session's directory, the shared module. */
@@ -48,29 +47,33 @@ function SessionPicker({ api, directory, locked, sessionId, shared, t }: Props) 
   const { store } = directory
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const { groups, current } = state
-  const [entries, setEntries] = useState<readonly NearTokenModelEntry[]>([])
+  const [billing, setBilling] = useState<BillingSnapshot>()
   const [active, setActive] = useState<{ model: string; group: string }>()
   const generation = useRef(0)
-  const [failure, setFailure] = useState<string | null>(null)
+  const [catalogError, setCatalogError] = useState<string>()
+  const [groupError, setGroupError] = useState<string>()
   const [revision, setRevision] = useState(0)
   const provider = groups.find(group => isGroupedProvider(group.id))
   const model = current && isGroupedProvider(current.provider) ? current.model : undefined
 
   useEffect(() => {
-    setEntries([])
-    setFailure(null)
-    if (!provider) return
+    setCatalogError(undefined)
+    if (!provider) {
+      setBilling(undefined)
+      return
+    }
     let live = true
     api.models().then(result => {
-      if (live) setEntries(result.models)
+      if (live) setBilling(billingSnapshot(provider, result.models))
     }, error => {
-      if (live) setFailure(t('group.failed', { message: String(error) }))
+      if (live) setCatalogError(String(error))
     })
     return () => { live = false }
-  }, [api, provider, revision, t])
+  }, [api, provider, revision])
 
   useEffect(() => {
     setActive(undefined)
+    setGroupError(undefined)
     if (!provider || !model) return
     let live = true
     const read = generation.current
@@ -89,18 +92,24 @@ function SessionPicker({ api, directory, locked, sessionId, shared, t }: Props) 
       }
     }
     void readGroup().catch(error => {
-      if (live) setFailure(t('group.failed', { message: String(error) }))
+      if (live && read === generation.current) setGroupError(String(error))
     })
     return () => { live = false }
-  }, [api, directory, sessionId, model, provider, revision, t])
+  }, [api, directory, sessionId, model, provider, revision])
 
-  const group = active?.model === model ? active?.group : undefined
-  /** A model whose group the Host has not named yet: no row is ticked for it. */
-  const unresolved = model !== undefined && !group
+  const snapshot = billing?.provider === provider ? billing : undefined
+  const group = model && active?.model === model ? active.group : undefined
+  const unresolved = !!model && !!provider && active?.model !== model
+  const loading = (!!provider && !snapshot && !catalogError) || (unresolved && !groupError)
+  const error = catalogError ?? groupError
+  const missing = snapshot?.incomplete || (model && snapshot && !unresolved
+    && !snapshot.byModel.get(model)?.some(entry => entry.group === group))
+  const failure = error ? t('group.failed', { message: error })
+    : missing ? t('group.incomplete') : null
   const catalog = useMemo(() => ({
-    groups: withBillingGroups(groups, entries, unresolved ? model : undefined),
+    groups: withBillingGroups(groups, snapshot, group ? undefined : model),
     failures: state.failures,
-  }), [groups, entries, state.failures, unresolved, model])
+  }), [groups, snapshot, state.failures, group, model])
   const retry = () => setRevision(n => n + 1)
 
   async function saveGroup({ provider, model, group }: ModelSelectionValue) {
@@ -116,14 +125,15 @@ function SessionPicker({ api, directory, locked, sessionId, shared, t }: Props) 
       session={sessionId}
       catalog={catalog}
       value={current && group ? { ...current, group } : current}
-      showGroup={!unresolved}
-      showRatio={!unresolved}
+      showGroup={!model || !!group}
+      loading={loading}
       renderTag={(tag, providerId) => isGroupedProvider(providerId) ? <GroupTag {...badgeOf(tag.text)} /> : undefined}
       disabled={locked}
       error={failure}
       onReload={retry}
       onChange={saveGroup}
       extra={[
+        loading && <span key="loading" role="status" className={css.row}>{t('group.loading')}</span>,
         failure && <button key="retry" type="button" role="menuitem" onClick={retry} className={css.retry}>
           {failure} · {t('action.reload')}
         </button>,

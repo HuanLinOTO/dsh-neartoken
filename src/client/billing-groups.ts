@@ -2,17 +2,26 @@ import type { SharedCatalogModel, SharedCatalogProvider } from './unified-model.
 import type { NearTokenModelEntry } from '../protocol.ts'
 import { isGroupedProvider } from './groups.ts'
 
-/** Expand only visible models. The directory, not the pricing list, owns visibility. */
-export function withBillingGroups(
-  providers: readonly SharedCatalogProvider[], entries: readonly NearTokenModelEntry[], unresolvedModel?: string,
-) {
+/** Only reuse offers from the same directory snapshot, never across accounts. */
+export function billingSnapshot(provider: SharedCatalogProvider, entries: readonly NearTokenModelEntry[]) {
   const byModel = new Map(entries.map(entry => [entry.model, entry.groups]))
+  const incomplete = provider.models.some(model => !byModel.get(model.id)?.length)
+  return { provider, byModel, incomplete }
+}
+
+export type BillingSnapshot = ReturnType<typeof billingSnapshot>
+
+/** A directory entry describes only the first offering, not a selectable group. */
+export function withBillingGroups(
+  providers: readonly SharedCatalogProvider[], snapshot: BillingSnapshot | undefined, unresolvedModel?: string,
+) {
   return providers.map(provider => {
     if (!isGroupedProvider(provider.id)) return provider
+    if (snapshot?.provider !== provider) return { ...provider, models: [] }
     const models = provider.models.flatMap((model): SharedCatalogModel[] => {
-      if (model.id === unresolvedModel) return [{ ...model, description: undefined }]
-      const groups = byModel.get(model.id)
-      return groups?.length ? groups.map(billingGroup => ({ ...model, billingGroup })) : [model]
+      if (model.id === unresolvedModel) return []
+      const groups = snapshot.byModel.get(model.id)
+      return groups?.map(billingGroup => ({ ...model, billingGroup })) ?? []
     })
     return { ...provider, models }
   })
