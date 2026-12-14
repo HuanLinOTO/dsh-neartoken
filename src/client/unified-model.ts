@@ -124,6 +124,7 @@ export interface SharedModelSelectProps {
   readonly showRatio?: boolean
   readonly renderTag?: (tag: SharedVariantTag, providerId: string) => ReactNode
   readonly disabled?: boolean
+  readonly loading?: boolean
   readonly error?: string | null
   readonly onReload?: () => void
   readonly onChange?: (selection: ModelSelectionValue) => Promise<boolean> | boolean | void
