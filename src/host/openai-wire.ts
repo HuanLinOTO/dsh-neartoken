@@ -134,6 +134,10 @@ function userContentOf(content: readonly unknown[], images: WireImages): string 
  *
  * This wire has no place for bytes inside a tool message, so the pictures follow
  * as input the model reads the same way it reads a pasted screenshot.
+ * Audio follows as the chat-completions `input_audio` object (base64 plus format),
+ * with the same bytes once more as the Responses-style `audio_url` data URL: the
+ * site's chat-via-responses route reads the former, a Responses upstream behind a
+ * pass-through channel reads the latter, and each ignores the other.
  * @param pictures - the run's pictures, in tool-result order.
  * @returns one user message naming them and holding their bytes.
  */
@@ -143,7 +147,11 @@ function toolImagesTurn(pictures: readonly WireImage[]): WireMessage {
     content: [
       { type: 'text', text: 'The tool results above included these media:' },
       ...pictures.map(image => isAudio(image)
-        ? { type: 'input_audio', input_audio: { data: image.data, format: audioFormatOf(image.mediaType) } }
+        ? {
+          type: 'input_audio',
+          input_audio: { data: image.data, format: audioFormatOf(image.mediaType) },
+          audio_url: dataUrlOf(image),
+        }
         : { type: 'image_url', image_url: { url: dataUrlOf(image) } }),
     ],
   }

@@ -127,7 +127,7 @@ export function isAudio(inlined: WireImage): boolean {
 }
 
 /**
- * The format name the OpenAI-shaped wires state for one audio media type.
+ * The format name the chat-completions `input_audio` object states for one audio media type.
  * @param mediaType - the clip's media type.
  * @returns the extension-style format the upstream expects.
  */

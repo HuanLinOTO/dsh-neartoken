@@ -14,7 +14,7 @@ import { asArray, asObject, numberOf, parseJsonObject, sseData, stringOf } from 
 import { decodeRoute } from './route-id.ts'
 import { sessionKeyOf } from './session-key.ts'
 import { wireCallId } from './wire-call-id.ts'
-import { audioFormatOf, dataUrlOf, imageOf, isAudio, imagesIn } from './wire-images.ts'
+import { dataUrlOf, imageOf, isAudio, imagesIn } from './wire-images.ts'
 import type { WireImage, WireImages } from './wire-images.ts'
 
 /** One responses input item, as sent. */
@@ -210,9 +210,10 @@ function serializeMessage(message: RequestMessage, gate: ReplayGate, images: Wir
  *
 * A function_call_output holds a string only, so the pictures follow as input
 * the model reads the same way it reads a pasted screenshot.
- * Audio rides the same item as an `input_audio` part whose bytes are a data
- * URL under `audio_url` (the Responses API's spelling; chat completions uses
- * `input_audio.data`).
+* Audio rides the same item as an `input_audio` part whose bytes are a data
+ * URL under `audio_url`, with no `format` member (the Responses API's
+ * spelling; chat completions uses `input_audio.data` plus `format`). A `format`
+ * that disagrees with the data URL's media type is refused upstream.
  * @param pictures - the run's pictures, in tool-result order.
  * @returns one user item naming them and holding their bytes.
  */
@@ -222,7 +223,7 @@ function toolImagesItem(pictures: readonly WireImage[]): InputItem {
     content: [
       { type: 'input_text', text: 'The tool results above included these media:' },
       ...pictures.map(image => isAudio(image)
-        ? { type: 'input_audio', audio_url: dataUrlOf(image), format: audioFormatOf(image.mediaType) }
+        ? { type: 'input_audio', audio_url: dataUrlOf(image) }
         : { type: 'input_image', image_url: dataUrlOf(image) }),
     ],
   }
