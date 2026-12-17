@@ -7,6 +7,10 @@
   "description": "Sign in to a New API deployment (NearToken) from the settings page; the plugin creates the API token, inserts itself as a model provider with a three-level model / group / reasoning-effort picker, and mounts a generate_image tool for the site's picture models",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HuanLinOTO/dsh-neartoken.git"
+  },
   "main": "lib/index.js",
   "exports": {
     ".": {
