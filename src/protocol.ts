@@ -189,8 +189,8 @@ export interface NearTokenModelMeta {
   readonly contextWindow?: number
   /** Output ceiling in tokens; the only source that puts `max_tokens` on the wire. */
   readonly maxTokens?: number
-  /** Input modalities (`text` / `image`); without `image` the harness refuses image requests. */
-  readonly input?: readonly ('text' | 'image')[]
+  /** Input modalities (`text` / `image` / `audio`); without `image` the harness refuses image requests. */
+  readonly input?: readonly ('text' | 'image' | 'audio')[]
 }
 
 /** The `GET /neartoken/models` answer. */

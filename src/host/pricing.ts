@@ -149,7 +149,7 @@ function endpointTypes(value: unknown): readonly string[] | undefined {
  */
 function inputModalities(value: unknown): readonly string[] | undefined {
   if (!Array.isArray(value)) return undefined
-  const names = value.filter((entry): entry is string => entry === 'text' || entry === 'image')
+  const names = value.filter((entry): entry is string => entry === 'text' || entry === 'image' || entry === 'audio')
   return names.length === 0 ? undefined : names
 }
 

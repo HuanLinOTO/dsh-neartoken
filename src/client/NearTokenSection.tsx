@@ -1004,8 +1004,8 @@ function ModelWhitelist({ api, t }: NearTokenSectionInjected) {
   /** The model whose meta editor is open; one editor at a time. */
   const [editing, setEditing] = useState<string | undefined>(undefined)
   /** The editor's draft: strings for the numeric fields, boxes for the modalities. */
-  const [draft, setDraft] = useState<{ contextWindow: string; maxTokens: string; text: boolean; image: boolean }>({
-    contextWindow: '', maxTokens: '', text: true, image: false,
+  const [draft, setDraft] = useState<{ contextWindow: string; maxTokens: string; text: boolean; image: boolean; audio: boolean }>({
+    contextWindow: '', maxTokens: '', text: true, image: false, audio: false,
   })
   // The row whose group detail is showing, positioned in viewport coordinates:
   // the list scrolls, so the panel must escape its clip box rather than live in
@@ -1149,6 +1149,7 @@ function ModelWhitelist({ api, t }: NearTokenSectionInjected) {
       maxTokens: stored?.maxTokens === undefined ? '' : String(stored.maxTokens),
       text: stored?.input === undefined ? true : stored.input.includes('text'),
       image: stored?.input === undefined ? false : stored.input.includes('image'),
+      audio: stored?.input === undefined ? false : stored.input.includes('audio'),
     })
   }
 
@@ -1193,11 +1194,13 @@ function ModelWhitelist({ api, t }: NearTokenSectionInjected) {
       setNotice(t('meta.badNumber'))
       return
     }
-    if (!draft.text && !draft.image) {
+    if (!draft.text && !draft.image && !draft.audio) {
       setNotice(t('meta.needModality'))
       return
     }
-    const input: ('text' | 'image')[] = [...(draft.text ? ['text' as const] : []), ...(draft.image ? ['image' as const] : [])]
+    const input: ('text' | 'image' | 'audio')[] = [
+      ...(draft.text ? ['text' as const] : []), ...(draft.image ? ['image' as const] : []), ...(draft.audio ? ['audio' as const] : []),
+    ]
     persistMeta(entry.model, {
       ...context === undefined ? {} : { contextWindow: context },
       ...output === undefined ? {} : { maxTokens: output },
@@ -1346,6 +1349,12 @@ function ModelWhitelist({ api, t }: NearTokenSectionInjected) {
                                       label={t('meta.inputImage')}
                                       checked={draft.image}
                                       onChange={(checked) => { setDraft((current) => ({ ...current, image: checked })) }}
+                                    />
+                                    <Checkbox
+                                      className={css.metaCheck}
+                                      label={t('meta.inputAudio')}
+                                      checked={draft.audio}
+                                      onChange={(checked) => { setDraft((current) => ({ ...current, audio: checked })) }}
                                     />
                                   </span>
                                   <span className={css.metaHint}>

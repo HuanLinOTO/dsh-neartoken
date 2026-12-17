@@ -34,7 +34,7 @@ import { decodeRoute } from './route-id.ts'
 import { sessionKeyOf } from './session-key.ts'
 import { asArray, asObject, numberOf, parseJsonObject, sseData, stringOf } from './sse.ts'
 import { wireCallId } from './wire-call-id.ts'
-import { imageOf, imagesIn } from './wire-images.ts'
+import { imageOf, imagesIn, isAudio } from './wire-images.ts'
 import type { WireImages } from './wire-images.ts'
 
 /** One Anthropic content block, as sent. */
@@ -207,6 +207,8 @@ function toolResultBlock(message: ToolResultMessage, images: WireImages = new Ma
   }
   const blocks: WireBlock[] = text === '' ? [] : [{ type: 'text', text }]
   for (const image of pictures) {
+    // This wire has no base64 audio input; the envelope text alone names the clip.
+    if (isAudio(image)) continue
     blocks.push({ type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } })
   }
   return { type: 'tool_result', tool_use_id: wireCallId(String(message.toolCallId)), content: blocks }

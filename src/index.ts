@@ -23,6 +23,7 @@ import { NearTokenExaClient } from './host/exa-client.ts'
 import { registerExaTools } from './host/exa-tools.ts'
 import { imageCatalog, NearTokenImageSettings, parseImagePatch } from './host/image-settings.ts'
 import { registerGenerateImageTool } from './host/image-tool.ts'
+import { registerReadAudioTool } from './host/audio-tool.ts'
 import { NearTokenImageClient } from './host/images.ts'
 import { PrivacyService } from './host/privacy/service.ts'
 import type { PrivacySettings } from './host/privacy/service.ts'
@@ -114,10 +115,10 @@ const modelOverride = z.object({
     'Selectable reasoning levels, in the order the selector shows them.',
     '可选的思考档位，按这里的顺序显示',
   )),
-  /** Input modalities (`text` / `image`); without `image` the harness refuses image requests. */
+  /** Input modalities (`text` / `image` / `audio`); without `image` the harness refuses image requests. */
   input: z.array(z.string()).i18n(bilingual(
-    'Input modalities (text / image); without image the harness refuses image requests.',
-    '输入类型（text / image）；没有 image 时不会发送图片',
+    'Input modalities (text / image / audio); without image the harness refuses image requests.',
+    '输入类型（text / image / audio）；没有 image 时不会发送图片',
   )),
 })
 
@@ -354,9 +355,9 @@ export const Config = z.object({
       'Output ceiling in tokens.',
       '输出上限，单位 token',
     )),
-    input: z.array(z.union([z.const('text'), z.const('image')])).i18n(bilingual(
-      'Input modalities (text / image).',
-      '输入类型（text / image）',
+    input: z.array(z.union([z.const('text'), z.const('image'), z.const('audio')])).i18n(bilingual(
+      'Input modalities (text / image / audio).',
+      '输入类型（text / image / audio）',
     )),
   })).default({}).volatile().i18n(bilingual(
     'Per-model meta overrides edited beside the whitelist, keyed by bare model name; each member wins over modelOverrides and the site alike.',
@@ -795,6 +796,11 @@ export function apply(ctx: Context, config: Options): void {
     }
     syncImageTool = sync
     sync()
+  })
+  // The audio reader needs the same two services: the store it commits clips
+  // to and the tool roster it hangs on. The route gate runs per call.
+  ctx.inject(['tools', 'attachments'], (toolCtx) => {
+    toolCtx.effect(() => registerReadAudioTool(toolCtx), 'neartoken: read_audio')
   })
   // The Exa tools are billed per call, and both the switch and the group they
   // bill to are settings, so the client reads them at call time instead of

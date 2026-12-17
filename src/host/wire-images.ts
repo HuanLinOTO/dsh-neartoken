@@ -15,6 +15,7 @@
  */
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import type { RequestMessage } from '@deepseek-ai/dsh-llm'
+import { audioReferenceOf } from './audio-ref.ts'
 
 /** One image ready for a wire: base64 payload plus its media type. */
 export interface WireImage {
@@ -56,6 +57,16 @@ export const DEFAULT_IMAGE_REQUEST_POLICY: ImageRequestPolicy = { maxEdge: 2048,
 
 /** The slice of the attachment service this module reads. */
 export interface ImageSource {
+  /**
+   * Read one verbatim stored file back (`read_audio` results are stored this way).
+   * @param attachment - the durable file reference carried by a tool-result envelope.
+   * @param signal - the request's cancellation.
+   * @returns the exact stored bytes, in order.
+   */
+  readFile?(
+    attachment: { readonly attachmentId: string; readonly name: string; readonly bytes: number },
+    signal?: AbortSignal,
+  ): AsyncIterable<Uint8Array>
   /**
    * Read one stored image back.
    * @param attachment - the durable reference carried by the message.
@@ -99,8 +110,39 @@ export function imagesIn(content: readonly unknown[], images: WireImages): WireI
   for (const block of content) {
     const image = imageOf(block, images)
     if (image !== undefined) found.push(image)
+    // A `read_audio` result carries no block of its own: its envelope names the
+    // stored file, which rides the same inlined map under its audio media type.
+    const audio = audioReferenceOf(block)
+    if (audio !== undefined) {
+      const inlined = images.get(audio.attachmentId)
+      if (inlined !== undefined) found.push(inlined)
+    }
   }
   return found
+}
+
+/** Whether one inlined attachment is audio rather than a picture. */
+export function isAudio(inlined: WireImage): boolean {
+  return inlined.mediaType.startsWith('audio/')
+}
+
+/**
+ * The format name the OpenAI-shaped wires state for one audio media type.
+ * @param mediaType - the clip's media type.
+ * @returns the extension-style format the upstream expects.
+ */
+export function audioFormatOf(mediaType: string): string {
+  switch (mediaType) {
+    case 'audio/mpeg': return 'mp3'
+    case 'audio/wav': return 'wav'
+    case 'audio/mp4': return 'mp4'
+    case 'audio/aac': return 'aac'
+    case 'audio/ogg': return 'ogg'
+    case 'audio/opus': return 'opus'
+    case 'audio/flac': return 'flac'
+    case 'audio/webm': return 'webm'
+    default: return mediaType.slice('audio/'.length)
+  }
 }
 
 /**
@@ -197,8 +239,11 @@ export async function inlineImages(
   policy: ImageRequestPolicy = DEFAULT_IMAGE_REQUEST_POLICY,
 ): Promise<WireImages> {
   const references: ImageReference[] = []
+  const audio: NonNullable<ReturnType<typeof audioReferenceOf>>[] = []
   for (const message of messages) {
     for (const block of message.content as readonly unknown[]) {
+      const clip = audioReferenceOf(block)
+      if (clip !== undefined) audio.push(clip)
       if (typeof block !== 'object' || block === null) continue
       const candidate = block as { type?: string; attachment?: ImageReference; offloaded?: true }
       // An offloaded occurrence is the durable decision to send placeholder text
@@ -208,10 +253,10 @@ export async function inlineImages(
       references.push(candidate.attachment)
     }
   }
-  if (references.length === 0) return new Map()
+  if (references.length === 0 && audio.length === 0) return new Map()
   if (attachments === undefined) {
     throw LlmError.fromFailure({
-      message: 'this request carries an image but no attachment service is mounted, so the bytes cannot be read',
+      message: 'this request carries an attachment but no attachment service is mounted, so the bytes cannot be read',
       code: 'ATTACHMENTS_UNAVAILABLE',
     })
   }
@@ -222,7 +267,44 @@ export async function inlineImages(
     const bytes = await requestBytes(attachments, reference, policy, signal)
     images.set(id, { mediaType: bytes.mediaType, data: Buffer.from(bytes.data).toString('base64') })
   }
+  await inlineAudio(attachments, audio, images, signal)
   return images
+}
+
+/**
+ * Read every audio clip the request's tool results named into the inlined map.
+ * @param attachments - the attachment service, when the composition has one.
+ * @param audio - the clips named by tool-result envelopes, in message order.
+ * @param images - the request's inlined map, keyed by attachment id.
+ * @param signal - the request's cancellation.
+ * @throws {LlmError} when a clip cannot be read back.
+ */
+async function inlineAudio(
+  attachments: ImageSource | undefined,
+  audio: readonly NonNullable<ReturnType<typeof audioReferenceOf>>[],
+  images: Map<string, WireImage>,
+  signal?: AbortSignal,
+): Promise<void> {
+  for (const clip of audio) {
+    if (images.has(clip.attachmentId)) continue
+    if (attachments?.readFile === undefined) {
+      throw LlmError.fromFailure({
+        message: `this request carries the audio attachment "${clip.attachmentId}" but no attachment service can read files back`,
+        code: 'ATTACHMENTS_UNAVAILABLE',
+      })
+    }
+    const chunks: Uint8Array[] = []
+    try {
+      for await (const chunk of attachments.readFile(clip, signal)) chunks.push(chunk)
+    } catch (error: unknown) {
+      throw LlmError.fromFailure({
+        message: `cannot read audio attachment "${clip.attachmentId}" for this request: ${error instanceof Error ? error.message : String(error)}`,
+        code: 'ATTACHMENT_UNREADABLE',
+      })
+    }
+    const data = Buffer.concat(chunks).toString('base64')
+    images.set(clip.attachmentId, { mediaType: clip.mediaType, data })
+  }
 }
 
 /**

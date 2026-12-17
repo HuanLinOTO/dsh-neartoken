@@ -2,6 +2,12 @@ import { LlmAdapter } from '@deepseek-ai/dsh-llm';
 import type { GenerateOptions, LlmModelInfo, LlmResolvedModelInfo, StreamChunk } from '@deepseek-ai/dsh-llm';
 import type { NearTokenRoute } from './pricing.ts';
 import type { NearTokenSessionPreferences } from './session-preference.ts';
+/** The site declares audio input for some models; the harness vocabulary is merge-extensible. */
+declare module '@deepseek-ai/dsh-llm' {
+    interface ModelModalityMap {
+        audio: 'audio';
+    }
+}
 import type { ImageRequestPolicy } from './wire-images.ts';
 import type { ImageSource } from './wire-images.ts';
 import type { PrivacyService } from './privacy/service.ts';

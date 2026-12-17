@@ -27,7 +27,7 @@ const MAX_MODELS = 2000
 const RATIO_PATTERN = /([0-9]+(?:\.[0-9]+)?)x/
 
 /** The modality names a meta override may state. */
-const MODALITIES = ['text', 'image'] as const
+const MODALITIES = ['text', 'image', 'audio'] as const
 
 /** The slice of the settings service a save uses. */
 export interface WhitelistSettings {
@@ -163,10 +163,11 @@ export function parseMeta(value: unknown): Record<string, NearTokenModelMeta> | 
       }
       if (key !== 'input') return undefined
       if (!Array.isArray(member) || member.length === 0) return undefined
-      const modalities: ('text' | 'image')[] = []
+      const modalities: (typeof MODALITIES)[number][] = []
       for (const item of member) {
-        if (item !== 'text' && item !== 'image') return undefined
-        if (!modalities.includes(item)) modalities.push(item)
+        const modality = (MODALITIES as readonly string[]).find((name) => name === item)
+        if (modality === undefined) return undefined
+        if (!modalities.includes(modality as (typeof MODALITIES)[number])) modalities.push(modality as (typeof MODALITIES)[number])
       }
       ;(facts as Record<string, unknown>)[key] = modalities
     }

@@ -35,6 +35,17 @@ export declare const DEFAULT_IMAGE_REQUEST_POLICY: ImageRequestPolicy;
 /** The slice of the attachment service this module reads. */
 export interface ImageSource {
     /**
+     * Read one verbatim stored file back (`read_audio` results are stored this way).
+     * @param attachment - the durable file reference carried by a tool-result envelope.
+     * @param signal - the request's cancellation.
+     * @returns the exact stored bytes, in order.
+     */
+    readFile?(attachment: {
+        readonly attachmentId: string;
+        readonly name: string;
+        readonly bytes: number;
+    }, signal?: AbortSignal): AsyncIterable<Uint8Array>;
+    /**
      * Read one stored image back.
      * @param attachment - the durable reference carried by the message.
      * @param signal - the request's cancellation.
@@ -74,6 +85,14 @@ export interface ImageSource {
  * @returns every image in the list that carries inlined bytes, in order.
  */
 export declare function imagesIn(content: readonly unknown[], images: WireImages): WireImage[];
+/** Whether one inlined attachment is audio rather than a picture. */
+export declare function isAudio(inlined: WireImage): boolean;
+/**
+ * The format name the OpenAI-shaped wires state for one audio media type.
+ * @param mediaType - the clip's media type.
+ * @returns the extension-style format the upstream expects.
+ */
+export declare function audioFormatOf(mediaType: string): string;
 /**
  * Collect every image a request's messages carry, inlined for the wires.
  * @param attachments - the attachment service, when the composition has one.

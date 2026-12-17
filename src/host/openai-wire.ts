@@ -13,7 +13,7 @@ import { asArray, asObject, numberOf, parseJsonObject, sseData, stringOf } from 
 import { decodeRoute } from './route-id.ts'
 import { sessionKeyOf } from './session-key.ts'
 import { wireCallId } from './wire-call-id.ts'
-import { dataUrlOf, imageOf, imagesIn } from './wire-images.ts'
+import { audioFormatOf, dataUrlOf, imageOf, isAudio, imagesIn } from './wire-images.ts'
 import type { WireImage, WireImages } from './wire-images.ts'
 
 /** One wire-format chat message. */
@@ -141,8 +141,10 @@ function toolImagesTurn(pictures: readonly WireImage[]): WireMessage {
   return {
     role: 'user',
     content: [
-      { type: 'text', text: 'The tool results above included these images:' },
-      ...pictures.map(image => ({ type: 'image_url', image_url: { url: dataUrlOf(image) } })),
+      { type: 'text', text: 'The tool results above included these media:' },
+      ...pictures.map(image => isAudio(image)
+        ? { type: 'input_audio', input_audio: { data: image.data, format: audioFormatOf(image.mediaType) } }
+        : { type: 'image_url', image_url: { url: dataUrlOf(image) } }),
     ],
   }
 }

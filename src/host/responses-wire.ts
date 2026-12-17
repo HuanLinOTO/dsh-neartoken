@@ -14,7 +14,7 @@ import { asArray, asObject, numberOf, parseJsonObject, sseData, stringOf } from 
 import { decodeRoute } from './route-id.ts'
 import { sessionKeyOf } from './session-key.ts'
 import { wireCallId } from './wire-call-id.ts'
-import { dataUrlOf, imageOf, imagesIn } from './wire-images.ts'
+import { audioFormatOf, dataUrlOf, imageOf, isAudio, imagesIn } from './wire-images.ts'
 import type { WireImage, WireImages } from './wire-images.ts'
 
 /** One responses input item, as sent. */
@@ -217,8 +217,10 @@ function toolImagesItem(pictures: readonly WireImage[]): InputItem {
   return {
     role: 'user',
     content: [
-      { type: 'input_text', text: 'The tool results above included these images:' },
-      ...pictures.map(image => ({ type: 'input_image', image_url: dataUrlOf(image) })),
+      { type: 'input_text', text: 'The tool results above included these media:' },
+      ...pictures.map(image => isAudio(image)
+        ? { type: 'input_audio', input_audio: { data: image.data, format: audioFormatOf(image.mediaType) } }
+        : { type: 'input_image', image_url: dataUrlOf(image) }),
     ],
   }
 }

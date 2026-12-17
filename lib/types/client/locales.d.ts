@@ -141,6 +141,7 @@ export declare const zh: {
     'meta.input': string;
     'meta.inputText': string;
     'meta.inputImage': string;
+    'meta.inputAudio': string;
     'meta.declaredContext': string;
     'meta.declaredMaxTokens': string;
     'meta.declaredInput': string;
@@ -330,6 +331,7 @@ export declare const en: {
     'meta.input': string;
     'meta.inputText': string;
     'meta.inputImage': string;
+    'meta.inputAudio': string;
     'meta.declaredContext': string;
     'meta.declaredMaxTokens': string;
     'meta.declaredInput': string;

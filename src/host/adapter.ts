@@ -28,6 +28,13 @@ import { displayModelName, foldRoutes, groupLabel, groupRatioLabel, resolveOffer
 import type { GroupChoice } from './chat-select.ts'
 import type { NearTokenSessionPreferences } from './session-preference.ts'
 import { effortLabel, modelDescription } from './model-labels.ts'
+
+/** The site declares audio input for some models; the harness vocabulary is merge-extensible. */
+declare module '@deepseek-ai/dsh-llm' {
+  interface ModelModalityMap {
+    audio: 'audio'
+  }
+}
 import type { ModalitySources, ReasoningSources } from './model-caps.ts'
 import { translateGuidance } from './anti-degrade.ts'
 import { isGemini4, isGptModel, isServiceTier, serviceTierFields } from '../protocol.ts'
@@ -94,7 +101,7 @@ export interface NearTokenModelOverride {
  */
 function modalitiesOf(sources: ModalitySources): readonly ModelModality[] {
   return inputModalitiesOf(sources)
-    .filter((modality): modality is ModelModality => modality === 'text' || modality === 'image')
+    .filter((modality): modality is ModelModality => modality === 'text' || modality === 'image' || modality === 'audio')
 }
 
 /**

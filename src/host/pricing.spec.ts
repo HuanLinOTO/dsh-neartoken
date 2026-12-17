@@ -65,9 +65,16 @@ describe('declared capacities and surfaces', () => {
     expect(pricing.models[0]?.input).toEqual(['text', 'image'])
   })
 
+  it('reads audio as an input modality', () => {
+    const pricing = parsePricing({ data: [{
+      model_name: 'm', enable_groups: ['g'], input_modalities: ['text', 'audio'],
+    }] })
+    expect(pricing.models[0]?.input).toEqual(['text', 'audio'])
+  })
+
   it('drops modalities this harness does not understand and keeps the rest', () => {
     const pricing = parsePricing({ data: [{
-      model_name: 'm', enable_groups: ['g'], input_modalities: ['text', 'audio', 7],
+      model_name: 'm', enable_groups: ['g'], input_modalities: ['text', 'video', 7],
     }] })
     expect(pricing.models[0]?.input).toEqual(['text'])
   })

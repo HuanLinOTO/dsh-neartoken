@@ -155,7 +155,7 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
         maxTokens: z<number, number, "plain">;
         /** Selectable reasoning levels, for a model no catalog entry describes. */
         reasoning: z<string[], string[], "plain">;
-        /** Input modalities (`text` / `image`); without `image` the harness refuses image requests. */
+        /** Input modalities (`text` / `image` / `audio`); without `image` the harness refuses image requests. */
         input: z<string[], string[], "plain">;
     }>>, string>, "defined">;
     /**
@@ -175,11 +175,11 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
     modelMeta: z<NoInfer<import("@deepseek-ai/cosmokit").Dict<{
         contextWindow?: number | null | undefined;
         maxTokens?: number | null | undefined;
-        input?: ("text" | "image")[] | null | undefined;
+        input?: ("text" | "image" | "audio")[] | null | undefined;
     } & import("@deepseek-ai/cosmokit").Dict, string>>, NoInfer<import("@deepseek-ai/cosmokit").Dict<Schemastery.ObjectT<NoInfer<{
         contextWindow: z<number, number, "plain">;
         maxTokens: z<number, number, "plain">;
-        input: z<("text" | "image")[], ("text" | "image")[], "plain">;
+        input: z<("text" | "image" | "audio")[], ("text" | "image" | "audio")[], "plain">;
     }>>, string>>, "volatile-defined">;
     /**
      * Longest edge, in pixels, of one image on the wire. A model reads a picture
@@ -352,7 +352,7 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
         maxTokens: z<number, number, "plain">;
         /** Selectable reasoning levels, for a model no catalog entry describes. */
         reasoning: z<string[], string[], "plain">;
-        /** Input modalities (`text` / `image`); without `image` the harness refuses image requests. */
+        /** Input modalities (`text` / `image` / `audio`); without `image` the harness refuses image requests. */
         input: z<string[], string[], "plain">;
     }>>, string>, "defined">;
     /**
@@ -372,11 +372,11 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
     modelMeta: z<NoInfer<import("@deepseek-ai/cosmokit").Dict<{
         contextWindow?: number | null | undefined;
         maxTokens?: number | null | undefined;
-        input?: ("text" | "image")[] | null | undefined;
+        input?: ("text" | "image" | "audio")[] | null | undefined;
     } & import("@deepseek-ai/cosmokit").Dict, string>>, NoInfer<import("@deepseek-ai/cosmokit").Dict<Schemastery.ObjectT<NoInfer<{
         contextWindow: z<number, number, "plain">;
         maxTokens: z<number, number, "plain">;
-        input: z<("text" | "image")[], ("text" | "image")[], "plain">;
+        input: z<("text" | "image" | "audio")[], ("text" | "image" | "audio")[], "plain">;
     }>>, string>>, "volatile-defined">;
     /**
      * Longest edge, in pixels, of one image on the wire. A model reads a picture

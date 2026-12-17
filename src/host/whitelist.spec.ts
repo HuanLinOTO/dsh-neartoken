@@ -132,7 +132,7 @@ describe('parseMeta', () => {
     ['an unknown member', { m: { contextWindows: 5 } }],
     ['a non-array input', { m: { input: 'text' } }],
     ['an empty input array', { m: { input: [] } }],
-    ['an unknown modality', { m: { input: ['audio'] } }],
+    ['an unknown modality', { m: { input: ['video'] } }],
     ['an over-long name', { [ 'm'.repeat(201) ]: { maxTokens: 5 } }],
   ])('rejects %s', (_label, value) => {
     expect(parseMeta(value)).toBeUndefined()
