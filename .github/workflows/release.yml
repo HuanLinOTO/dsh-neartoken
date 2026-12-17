@@ -19,6 +19,10 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org/
+      # setup-node also writes an empty _authToken into .npmrc; npm sends that empty
+      # bearer instead of exchanging the OIDC token, and the registry answers 404/401.
+      # Drop it so only the OIDC credential remains.
+      - run: npm config delete "//registry.npmjs.org/:_authToken"
       # lib/ is prebuilt and committed; the private @deepseek-ai peers cannot be
       # installed here, so the workflow publishes what the repository carries.
       - name: Tag must match package.json
@@ -27,12 +31,6 @@ jobs:
           test "v$v" = "${GITHUB_REF_NAME}" || { echo "tag $GITHUB_REF_NAME != package.json v$v"; exit 1; }
           test -f lib/index.js || { echo 'lib/ is missing; build locally and commit it first'; exit 1; }
       - run: npm publish --provenance --access public
-        id: publish
-        continue-on-error: true
-      # A fresh trusted publisher answers 404 on direct publish until it has been
-      # validated once; staging is always allowed and completes that validation.
-      - if: steps.publish.outcome != 'success'
-        run: npm stage publish --provenance --access public
       - uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
