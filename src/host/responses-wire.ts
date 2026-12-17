@@ -208,8 +208,11 @@ function serializeMessage(message: RequestMessage, gate: ReplayGate, images: Wir
 /**
  * Build the user item carrying the pictures a run of tool results returned.
  *
- * A function_call_output holds a string only, so the pictures follow as input
- * the model reads the same way it reads a pasted screenshot.
+* A function_call_output holds a string only, so the pictures follow as input
+* the model reads the same way it reads a pasted screenshot.
+ * Audio rides the same item as an `input_audio` part whose bytes are a data
+ * URL under `audio_url` (the Responses API's spelling; chat completions uses
+ * `input_audio.data`).
  * @param pictures - the run's pictures, in tool-result order.
  * @returns one user item naming them and holding their bytes.
  */
@@ -219,7 +222,7 @@ function toolImagesItem(pictures: readonly WireImage[]): InputItem {
     content: [
       { type: 'input_text', text: 'The tool results above included these media:' },
       ...pictures.map(image => isAudio(image)
-        ? { type: 'input_audio', input_audio: { data: image.data, format: audioFormatOf(image.mediaType) } }
+        ? { type: 'input_audio', audio_url: dataUrlOf(image), format: audioFormatOf(image.mediaType) }
         : { type: 'input_image', image_url: dataUrlOf(image) }),
     ],
   }

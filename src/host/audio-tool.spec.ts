@@ -77,7 +77,7 @@ describe('audio a read_audio tool returned', () => {
     const body = wireFor('gpt-5.2').serialize(toolRequest('gpt-5.2'), 'gpt-5.2', images)
     const last = (body.input as Array<{ role?: string; content: Array<Record<string, unknown>> }>).at(-1)
     expect(last?.role).toBe('user')
-    expect(last?.content.at(-1)).toEqual({ type: 'input_audio', input_audio: { data: 'AQID', format: 'mp3' } })
+    expect(last?.content.at(-1)).toEqual({ type: 'input_audio', audio_url: 'data:audio/mpeg;base64,AQID', format: 'mp3' })
   })
 
   it('carries it as inlineData on generateContent', async () => {
