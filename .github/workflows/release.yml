@@ -27,6 +27,12 @@ jobs:
           test "v$v" = "${GITHUB_REF_NAME}" || { echo "tag $GITHUB_REF_NAME != package.json v$v"; exit 1; }
           test -f lib/index.js || { echo 'lib/ is missing; build locally and commit it first'; exit 1; }
       - run: npm publish --provenance --access public
+        id: publish
+        continue-on-error: true
+      # A fresh trusted publisher answers 404 on direct publish until it has been
+      # validated once; staging is always allowed and completes that validation.
+      - if: steps.publish.outcome != 'success'
+        run: npm stage publish --provenance --access public
       - uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
