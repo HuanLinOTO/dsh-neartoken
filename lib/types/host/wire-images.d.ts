@@ -40,7 +40,7 @@ export interface ImageSource {
      * @param signal - the request's cancellation.
      * @returns the exact stored bytes, in order.
      */
-    readFile?(attachment: {
+    readFileStream?(attachment: {
         readonly attachmentId: string;
         readonly name: string;
         readonly bytes: number;

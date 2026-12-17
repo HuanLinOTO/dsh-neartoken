@@ -41,7 +41,7 @@ describe('audio a read_audio tool returned', () => {
   const reads: string[] = []
   const attachments: ImageSource = {
     readImage: async () => { throw new Error('no pictures here') },
-    readFile: async function* (ref) { reads.push(ref.attachmentId); yield new Uint8Array([1, 2]); yield new Uint8Array([3]) },
+    readFileStream: async function* (ref) { reads.push(ref.attachmentId); yield new Uint8Array([1, 2]); yield new Uint8Array([3]) },
   }
   const result = formatAudioReadOutput({
     path: '/w/clip.mp3', audio: { attachmentId: 'sha256:abc', name: 'clip.mp3', bytes: 3, mediaType: 'audio/mpeg' },

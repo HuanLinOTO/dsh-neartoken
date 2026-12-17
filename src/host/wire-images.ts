@@ -63,7 +63,7 @@ export interface ImageSource {
    * @param signal - the request's cancellation.
    * @returns the exact stored bytes, in order.
    */
-  readFile?(
+  readFileStream?(
     attachment: { readonly attachmentId: string; readonly name: string; readonly bytes: number },
     signal?: AbortSignal,
   ): AsyncIterable<Uint8Array>
@@ -287,7 +287,7 @@ async function inlineAudio(
 ): Promise<void> {
   for (const clip of audio) {
     if (images.has(clip.attachmentId)) continue
-    if (attachments?.readFile === undefined) {
+    if (attachments?.readFileStream === undefined) {
       throw LlmError.fromFailure({
         message: `this request carries the audio attachment "${clip.attachmentId}" but no attachment service can read files back`,
         code: 'ATTACHMENTS_UNAVAILABLE',
@@ -295,7 +295,7 @@ async function inlineAudio(
     }
     const chunks: Uint8Array[] = []
     try {
-      for await (const chunk of attachments.readFile(clip, signal)) chunks.push(chunk)
+      for await (const chunk of attachments.readFileStream(clip, signal)) chunks.push(chunk)
     } catch (error: unknown) {
       throw LlmError.fromFailure({
         message: `cannot read audio attachment "${clip.attachmentId}" for this request: ${error instanceof Error ? error.message : String(error)}`,
