@@ -6,18 +6,19 @@ on:
 
 permissions:
   contents: write
-  id-token: write   # npm trusted publishing (OIDC); no NPM_TOKEN needed
+  id-token: write   # npm trusted publishing (OIDC); no NPM_TOKEN secret
 
 jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Node 24 bundles npm >= 11, the first version whose publish can authenticate
+      # through OIDC; registry-url writes the registry into .npmrc as npm expects.
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          # No registry-url: it writes an empty _authToken into .npmrc, which makes
-          # npm skip the OIDC exchange and answer 404 on the publish.
+          node-version: 24
+          registry-url: https://registry.npmjs.org/
       # lib/ is prebuilt and committed; the private @deepseek-ai peers cannot be
       # installed here, so the workflow publishes what the repository carries.
       - name: Tag must match package.json
@@ -26,11 +27,6 @@ jobs:
           test "v$v" = "${GITHUB_REF_NAME}" || { echo "tag $GITHUB_REF_NAME != package.json v$v"; exit 1; }
           test -f lib/index.js || { echo 'lib/ is missing; build locally and commit it first'; exit 1; }
       - run: npm publish --provenance --access public
-      # The OIDC exchange for trusted publishing needs npm >= 11.5; Node 22 bundles npm 10.
-      - run: npm install -g npm@latest
-      - run: npm publish --provenance --access public
-        env:
-          npm_config_registry: https://registry.npmjs.org/
       - uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
