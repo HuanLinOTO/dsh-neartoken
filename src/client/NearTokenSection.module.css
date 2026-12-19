@@ -1021,6 +1021,10 @@
   line-height: 20px;
 }
 
+.metaFieldWide {
+  grid-template-columns: 128px minmax(0, 1fr);
+}
+
 .metaLabel {
   color: var(--dsw-alias-label-secondary);
   white-space: nowrap;
@@ -1058,15 +1062,25 @@
   overflow-wrap: anywhere;
 }
 
+.metaChecksWrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  min-width: 0;
+}
+
 .metaChecks {
   display: flex;
   align-items: center;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 8px 16px;
 }
 
 .metaCheck {
   font-size: 13px;
   line-height: 20px;
+  white-space: nowrap;
 }
 
 .metaActions {
@@ -1174,7 +1188,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .metaField {
+  .metaField,
+  .metaFieldWide {
     grid-template-columns: minmax(0, 1fr);
     gap: 6px;
   }

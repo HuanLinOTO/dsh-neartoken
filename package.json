@@ -1,6 +1,6 @@
 {
   "name": "dsh-neartoken",
-  "version": "0.31.0",
+  "version": "0.31.1",
   "publishConfig": {
     "access": "public"
   },
@@ -39,22 +39,49 @@
       "panels": [
         {
           "id": "account",
-          "title": { "zh": "NearToken 账号", "en": "Account" },
+          "title": {
+            "zh": "NearToken 账号",
+            "en": "Account"
+          },
           "icon": "wallet",
-          "placement": ["plugin", "chat.panel"],
+          "placement": [
+            "plugin",
+            "chat.panel"
+          ],
           "presentation": "sheet"
         },
         {
           "id": "models",
-          "title": { "zh": "模型与分组", "en": "Models" },
+          "title": {
+            "zh": "模型与分组",
+            "en": "Models"
+          },
           "icon": "model",
-          "placement": ["chat.panel"],
+          "placement": [
+            "chat.panel"
+          ],
           "presentation": "sheet"
         }
       ],
       "composer.tools": [
-        { "id": "open-models", "label": { "zh": "模型", "en": "Models" }, "icon": "model", "panel": "models" },
-        { "id": "open-account", "label": { "zh": "额度", "en": "Credit" }, "icon": "wallet", "panel": "account" }
+        {
+          "id": "open-models",
+          "label": {
+            "zh": "模型",
+            "en": "Models"
+          },
+          "icon": "model",
+          "panel": "models"
+        },
+        {
+          "id": "open-account",
+          "label": {
+            "zh": "额度",
+            "en": "Credit"
+          },
+          "icon": "wallet",
+          "panel": "account"
+        }
       ]
     }
   },

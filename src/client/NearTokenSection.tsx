@@ -1137,19 +1137,20 @@ function ModelWhitelist({ api, t }: NearTokenSectionInjected) {
   }
 
   /**
-   * Open one model's meta editor, seeded from its stored override.
+   * Open one model's meta editor, seeded from its stored override or the site declaration.
    * @param entry - the model row the editor belongs to.
    */
   const openEditor = (entry: NearTokenModelEntry): void => {
     const stored = meta[entry.model]
+    const initialInput = stored?.input ?? entry.input
     setEditing(entry.model)
     setNotice(undefined)
     setDraft({
       contextWindow: stored?.contextWindow === undefined ? '' : String(stored.contextWindow),
       maxTokens: stored?.maxTokens === undefined ? '' : String(stored.maxTokens),
-      text: stored?.input === undefined ? true : stored.input.includes('text'),
-      image: stored?.input === undefined ? false : stored.input.includes('image'),
-      audio: stored?.input === undefined ? false : stored.input.includes('audio'),
+      text: initialInput === undefined || initialInput.length === 0 ? true : initialInput.includes('text'),
+      image: initialInput === undefined || initialInput.length === 0 ? false : initialInput.includes('image'),
+      audio: initialInput === undefined || initialInput.length === 0 ? false : initialInput.includes('audio'),
     })
   }
 
@@ -1335,33 +1336,35 @@ function ModelWhitelist({ api, t }: NearTokenSectionInjected) {
                                     {entry.maxTokens === undefined ? t('meta.undeclared') : t('meta.declaredMaxTokens', { value: String(entry.maxTokens) })}
                                   </span>
                                 </label>
-                                <div className={css.metaField}>
+                                <div className={`${css.metaField} ${css.metaFieldWide}`}>
                                   <span className={css.metaLabel}>{t('meta.input')}</span>
-                                  <span className={css.metaChecks}>
-                                    <Checkbox
-                                      className={css.metaCheck}
-                                      label={t('meta.inputText')}
-                                      checked={draft.text}
-                                      onChange={(checked) => { setDraft((current) => ({ ...current, text: checked })) }}
-                                    />
-                                    <Checkbox
-                                      className={css.metaCheck}
-                                      label={t('meta.inputImage')}
-                                      checked={draft.image}
-                                      onChange={(checked) => { setDraft((current) => ({ ...current, image: checked })) }}
-                                    />
-                                    <Checkbox
-                                      className={css.metaCheck}
-                                      label={t('meta.inputAudio')}
-                                      checked={draft.audio}
-                                      onChange={(checked) => { setDraft((current) => ({ ...current, audio: checked })) }}
-                                    />
-                                  </span>
-                                  <span className={css.metaHint}>
-                                    {entry.input === undefined || entry.input.length === 0
-                                      ? t('meta.undeclared')
-                                      : t('meta.declaredInput', { value: entry.input.join(' + ') })}
-                                  </span>
+                                  <div className={css.metaChecksWrap}>
+                                    <span className={css.metaChecks}>
+                                      <Checkbox
+                                        className={css.metaCheck}
+                                        label={t('meta.inputText')}
+                                        checked={draft.text}
+                                        onChange={(checked) => { setDraft((current) => ({ ...current, text: checked })) }}
+                                      />
+                                      <Checkbox
+                                        className={css.metaCheck}
+                                        label={t('meta.inputImage')}
+                                        checked={draft.image}
+                                        onChange={(checked) => { setDraft((current) => ({ ...current, image: checked })) }}
+                                      />
+                                      <Checkbox
+                                        className={css.metaCheck}
+                                        label={t('meta.inputAudio')}
+                                        checked={draft.audio}
+                                        onChange={(checked) => { setDraft((current) => ({ ...current, audio: checked })) }}
+                                      />
+                                    </span>
+                                    <span className={css.metaHint}>
+                                      {entry.input === undefined || entry.input.length === 0
+                                        ? t('meta.undeclared')
+                                        : t('meta.declaredInput', { value: entry.input.join(' + ') })}
+                                    </span>
+                                  </div>
                                 </div>
                                 <div className={css.metaActions}>
                                   <Button variant="primary" size="sm" disabled={saving} onClick={() => { saveEditor(entry) }}>
