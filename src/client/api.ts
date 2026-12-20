@@ -6,15 +6,17 @@
  */
 import {
   AUTHORIZE_PATH, CANCEL_PATH, GROUP_PATH, GUARD_PATH, IMAGES_PATH, LINK_PATH, LOGOUT_PATH, MODELS_PATH, OPEN_PATH,
-  PRIVACY_PATH, REFRESH_PATH, SERVICE_TIER_PATH, STATUS_PATH, TOPUP_PATH, USAGE_PATH,
+  PRIVACY_PATH, REFRESH_PATH, SERVICE_TIER_PATH, SPOTLIGHT_PATH, SPOTLIGHT_PROBE_PATH, SPOTLIGHT_TRACE_PATH,
+  STATUS_PATH, TOPUP_PATH, USAGE_PATH,
 } from '../protocol.ts'
 import { adoptPrivacyState } from './privacy.ts'
 import type {
   BeginAuthorizationOutcome, NearTokenAuthorizeRequest, NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardPatch,
   NearTokenGuardState, NearTokenImagesPatch, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState,
   NearTokenModelsPatch, NearTokenModelsState,
-  NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenStatus, NearTokenTopupInfo, NearTokenUsageRange, NearTokenUsageState,
-  NearTokenServiceTierPatch, NearTokenServiceTierState,
+  NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenSpotlightPatch, NearTokenSpotlightProbeResult,
+  NearTokenSpotlightState, NearTokenStatus, NearTokenTopupInfo, NearTokenUsageRange, NearTokenUsageState,
+  NearTokenServiceTierPatch, NearTokenServiceTierState, SpotlightTrace, SpotlightTracesResponse,
 } from '../protocol.ts'
 
 /**
@@ -38,6 +40,19 @@ export class NearTokenTopupRefusal extends Error {
 
 /** The HTTP carrier, injectable so the section's behavior is testable. */
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>
+
+type SpotlightListener = (state: NearTokenSpotlightState) => void
+const spotlightListeners = new Set<SpotlightListener>()
+
+function notifySpotlight(state: NearTokenSpotlightState): void {
+  for (const listener of spotlightListeners) listener(state)
+}
+
+/** Subscribe to live Spotlight settings updates from `api.spotlight()` / `api.saveSpotlight()`. */
+export function subscribeSpotlightState(listener: SpotlightListener): () => void {
+  spotlightListeners.add(listener)
+  return () => { spotlightListeners.delete(listener) }
+}
 
 /** What the section calls. */
 export interface NearTokenApi {
@@ -89,6 +104,20 @@ export interface NearTokenApi {
   images(): Promise<NearTokenImagesState>
   /** Save the image-generation setting: the tool's switch and one group per enabled model. */
   saveImages(patch: NearTokenImagesPatch): Promise<void>
+  /** Read Spotlight settings and discovered models. */
+  spotlight(): Promise<NearTokenSpotlightState>
+  /** Save Spotlight settings (partial update). */
+  saveSpotlight(patch: NearTokenSpotlightPatch): Promise<NearTokenSpotlightState>
+  /** Probe Spotlight access for the given model/group. */
+  probeSpotlight(model?: string, group?: string): Promise<NearTokenSpotlightProbeResult>
+  /** Fetch one recorded Spotlight score trace by tool callId. */
+  spotlightTrace(callId: string): Promise<SpotlightTrace | undefined>
+  /** Fetch recent recorded Spotlight summaries (oldest first, newest at the bottom). */
+  spotlightRecentTraces(opts?: {
+    readonly sessionId?: string
+    readonly version?: number
+    readonly afterSeq?: number
+  }): Promise<SpotlightTracesResponse>
   /** Read the long-connection switch, the custom endpoint, and the origins they choose between. */
   link(): Promise<NearTokenLinkState>
   /**
@@ -264,6 +293,46 @@ export function createNearTokenApi(fetcher: Fetch = (input, init) => fetch(input
         body: JSON.stringify(patch),
       })
       if (!response.ok) throw await failureOf(response)
+    },
+    async spotlight() {
+      const state = await jsonOf<NearTokenSpotlightState>(await fetcher(SPOTLIGHT_PATH, { headers: { accept: 'application/json' } }))
+      notifySpotlight(state)
+      return state
+    },
+    async saveSpotlight(patch) {
+      const response = await fetcher(SPOTLIGHT_PATH, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(patch),
+      })
+      const state = await jsonOf<NearTokenSpotlightState>(response)
+      notifySpotlight(state)
+      return state
+    },
+    async probeSpotlight(model, group) {
+      const response = await fetcher(SPOTLIGHT_PROBE_PATH, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model, group }),
+      })
+      return await jsonOf<NearTokenSpotlightProbeResult>(response)
+    },
+    async spotlightTrace(callId) {
+      const response = await fetcher(`${SPOTLIGHT_TRACE_PATH}?callId=${encodeURIComponent(callId)}`, {
+        headers: { accept: 'application/json' },
+      })
+      if (response.status === 404) return undefined
+      return await jsonOf<SpotlightTrace>(response)
+    },
+    async spotlightRecentTraces(opts) {
+      const params = new URLSearchParams()
+      if (opts?.sessionId !== undefined && opts.sessionId !== '') params.set('sessionId', opts.sessionId)
+      if (opts?.version !== undefined) params.set('version', String(opts.version))
+      if (opts?.afterSeq !== undefined && opts.afterSeq > 0) params.set('afterSeq', String(opts.afterSeq))
+      const qs = params.toString()
+      return await jsonOf<SpotlightTracesResponse>(
+        await fetcher(`${SPOTLIGHT_TRACE_PATH}${qs === '' ? '' : `?${qs}`}`, { headers: { accept: 'application/json' } }),
+      )
     },
     async link() {
       return await jsonOf<NearTokenLinkState>(await fetcher(LINK_PATH, { headers: { accept: 'application/json' } }))

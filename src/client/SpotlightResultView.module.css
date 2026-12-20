@@ -1,0 +1,130 @@
+.root {
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.22));
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--card, transparent);
+  font-size: 12px;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.18));
+  background: var(--content, rgba(127, 127, 127, 0.05));
+}
+
+.headerLeft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.toolBadge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--secondary, rgba(127, 127, 127, 0.16));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 600;
+  font-size: 11px;
+}
+
+.summaryText {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headerRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.meta {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  opacity: 0.72;
+}
+
+.toggle {
+  display: inline-flex;
+  border: 1px solid var(--border, rgba(127, 127, 127, 0.24));
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.toggleBtn {
+  border: 0;
+  padding: 2px 8px;
+  font-size: 11px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.72;
+}
+
+.toggleBtnActive {
+  background: var(--primary, #10b981);
+  color: var(--primary-foreground, #ffffff);
+  opacity: 1;
+}
+
+.rows {
+  overflow-x: auto;
+  line-height: 1.55;
+}
+
+.row {
+  display: flex;
+  align-items: stretch;
+  min-width: max-content;
+  border-left: 3px solid transparent;
+}
+
+.rowKept {
+  background: rgba(16, 185, 129, 0.13);
+  border-left-color: rgba(16, 185, 129, 0.92);
+}
+
+.rowDropped {
+  opacity: 0.5;
+}
+
+.scoreGutter {
+  width: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 6px;
+  border-right: 1px solid var(--border, rgba(127, 127, 127, 0.16));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.lineNo {
+  width: 30px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.55;
+  user-select: none;
+}
+
+.lineText {
+  flex: 1;
+  padding-right: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  white-space: pre;
+}

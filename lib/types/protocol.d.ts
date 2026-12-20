@@ -502,3 +502,143 @@ export type NearTokenUsageState = ({
     /** Which side is missing: a site without the endpoint, or a site out of reach. */
     readonly reason: 'unsupported' | 'unreachable';
 };
+/** Thinking-effort levels supported by Spotlight (`/v1/spotlight`). */
+export type SpotlightThinking = 'low' | 'med' | 'high' | 'max';
+/** The valid Spotlight thinking-effort values in ascending order. */
+export declare const SPOTLIGHT_THINKING_LEVELS: readonly SpotlightThinking[];
+/** Normalize wire/persisted thinking value (`medium` -> `med`). */
+export declare function normalizeSpotlightThinking(value: unknown): SpotlightThinking | undefined;
+/** Type guard for Spotlight thinking-effort values (accepting legacy `medium`). */
+export declare function isSpotlightThinking(value: unknown): value is SpotlightThinking;
+/** One Spotlight model entry exposed by the site catalog. */
+export interface NearTokenSpotlightModelEntry {
+    /** Bare model name, e.g. `Whiskers`. */
+    readonly model: string;
+    /** Groups that offer this model. */
+    readonly groups: readonly string[];
+    /** Thinking levels declared by the site, falling back to `low / medium / max`. */
+    readonly thinkingLevels: readonly SpotlightThinking[];
+}
+/** Persisted Spotlight configuration. */
+export interface NearTokenSpotlightSettings {
+    readonly enabled: boolean;
+    readonly showVisualization: boolean;
+    readonly model: string;
+    readonly group: string;
+    readonly thinking: SpotlightThinking;
+    /** Target visible character budget for budget-windowed outputs (OMP default: 3000). */
+    readonly budgetChars: number;
+    /** Optional legacy/custom minimum trigger chars; 0 uses OMP automatic thresholds. */
+    readonly minChars: number;
+    readonly timeoutMs: number;
+    /** Legacy unused threshold retained only for backwards-compatible profile reads. */
+    readonly threshold?: number;
+}
+/** The `GET /neartoken/spotlight` answer. */
+export interface NearTokenSpotlightState extends NearTokenSpotlightSettings {
+    /** Available Spotlight models discovered from the unfiltered catalog. */
+    readonly models: readonly NearTokenSpotlightModelEntry[];
+}
+/** The `POST /neartoken/spotlight` request body (partial update). */
+export interface NearTokenSpotlightPatch {
+    readonly enabled?: boolean;
+    readonly showVisualization?: boolean;
+    readonly model?: string;
+    readonly group?: string;
+    readonly thinking?: SpotlightThinking;
+    readonly budgetChars?: number;
+    readonly minChars?: number;
+    readonly timeoutMs?: number;
+    readonly threshold?: number;
+}
+/** The `POST /neartoken/spotlight/probe` answer. */
+export interface NearTokenSpotlightProbeResult {
+    readonly ok: boolean;
+    readonly status: number;
+    readonly error?: string;
+    readonly message?: string;
+    readonly cached?: boolean;
+}
+/**
+ * Why shaping showed or hid one line (OMP `SpotlightReason`):
+ * - Shown: `a` won on score, `s` structure (head/tail/heading/signature/table header),
+ *   `n` named by intent or conversation, `c` context neighbour or filled small gap.
+ * - Hidden: `b` cut by budget/rank, `r` seen in earlier turn, `f` folded by outline/doc/test.
+ * - `-`: unknown / untouched.
+ */
+export type SpotlightReason = 'a' | 's' | 'n' | 'c' | 'b' | 'r' | 'f' | '-';
+/** Whether a {@link SpotlightReason} keeps the line visible. */
+export declare function reasonShows(reason: SpotlightReason): boolean;
+/** One scored line recorded by Spotlight for UI visualization. */
+export interface SpotlightTraceLine {
+    readonly no: number;
+    /** Raw Spotlight attention score (`null` when blank/unscored). */
+    readonly score: number | null;
+    /** Percentile rank in `[0, 1]` across scored lines (`null` when unscored). */
+    readonly heat: number | null;
+    readonly kept: boolean;
+    readonly why: SpotlightReason;
+    readonly text: string;
+}
+/** One recorded Spotlight run attached to a tool call id. */
+export interface SpotlightTrace {
+    readonly callId: string;
+    readonly sessionId?: string;
+    readonly createdAt: number;
+    readonly toolName: string;
+    readonly summary: string;
+    readonly model: string;
+    readonly group: string;
+    readonly thinking: SpotlightThinking;
+    /** Shaping steps applied (`outline`, `docs`, `tests`, `seen`, `window`, `lines`, or `none`). */
+    readonly steps: readonly string[];
+    readonly inChars: number;
+    readonly outChars: number;
+    readonly inTokens: number;
+    readonly outTokens: number;
+    readonly savedTokens: number;
+    readonly budgetChars?: number;
+    readonly usedChars?: number;
+    readonly latencyMs: number;
+    readonly costUsd?: string;
+    readonly totalLines: number;
+    readonly keptLines: number;
+    readonly lines: readonly SpotlightTraceLine[];
+}
+/** One pre-folded Level-1 row for the Spotlight sidebar list view. */
+export type SpotlightSummaryRow = {
+    readonly kind: 'line';
+    readonly line: SpotlightTraceLine;
+} | {
+    readonly kind: 'fold';
+    readonly count: number;
+    readonly fromNo: number;
+    readonly toNo: number;
+};
+/** Lightweight Spotlight trace summary for Level-1 sidebar list (omits folded inactive lines). */
+export interface SpotlightTraceSummary extends Omit<SpotlightTrace, 'lines'> {
+    /** Monotonically increasing sequence assigned by the host store for incremental sync. */
+    readonly seq: number;
+    /** Pre-folded Level-1 rows (only kept lines with capped preview text + collapsed inactive dividers). */
+    readonly rows: readonly SpotlightSummaryRow[];
+}
+/** Diagnostic snapshot returned alongside Spotlight traces for empty/error visibility. */
+export interface SpotlightDiagnostics {
+    readonly seenCalls: number;
+    readonly lastTool?: string;
+    readonly lastSkipReason?: string;
+    readonly lastError?: string;
+}
+/** Response shape for `GET /neartoken/spotlight/trace` list polling. */
+export interface SpotlightTracesResponse {
+    readonly version: number;
+    readonly unchanged?: boolean;
+    /** True when `traces` contains only entries newer than `afterSeq` to append/merge. */
+    readonly incremental?: boolean;
+    readonly traces?: readonly SpotlightTraceSummary[];
+    readonly diag?: SpotlightDiagnostics;
+}
+/** Settings-page and trace routes for Spotlight. */
+export declare const SPOTLIGHT_PATH = "/neartoken/spotlight";
+export declare const SPOTLIGHT_PROBE_PATH = "/neartoken/spotlight/probe";
+export declare const SPOTLIGHT_TRACE_PATH = "/neartoken/spotlight/trace";

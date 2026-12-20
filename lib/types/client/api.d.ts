@@ -1,4 +1,4 @@
-import type { BeginAuthorizationOutcome, NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardState, NearTokenImagesPatch, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenStatus, NearTokenTopupInfo, NearTokenUsageRange, NearTokenUsageState, NearTokenServiceTierPatch, NearTokenServiceTierState } from '../protocol.ts';
+import type { BeginAuthorizationOutcome, NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardState, NearTokenImagesPatch, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenSpotlightPatch, NearTokenSpotlightProbeResult, NearTokenSpotlightState, NearTokenStatus, NearTokenTopupInfo, NearTokenUsageRange, NearTokenUsageState, NearTokenServiceTierPatch, NearTokenServiceTierState, SpotlightTrace, SpotlightTracesResponse } from '../protocol.ts';
 /**
  * A top-up call the Host refused, carrying its stable code so the page can tell
  * "this key is not a device key, reconnect" from "the site said no".
@@ -14,6 +14,9 @@ export declare class NearTokenTopupRefusal extends Error {
 }
 /** The HTTP carrier, injectable so the section's behavior is testable. */
 export type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
+type SpotlightListener = (state: NearTokenSpotlightState) => void;
+/** Subscribe to live Spotlight settings updates from `api.spotlight()` / `api.saveSpotlight()`. */
+export declare function subscribeSpotlightState(listener: SpotlightListener): () => void;
 /** What the section calls. */
 export interface NearTokenApi {
     /** Read the key state, the account card, and any authorization in progress. */
@@ -64,6 +67,20 @@ export interface NearTokenApi {
     images(): Promise<NearTokenImagesState>;
     /** Save the image-generation setting: the tool's switch and one group per enabled model. */
     saveImages(patch: NearTokenImagesPatch): Promise<void>;
+    /** Read Spotlight settings and discovered models. */
+    spotlight(): Promise<NearTokenSpotlightState>;
+    /** Save Spotlight settings (partial update). */
+    saveSpotlight(patch: NearTokenSpotlightPatch): Promise<NearTokenSpotlightState>;
+    /** Probe Spotlight access for the given model/group. */
+    probeSpotlight(model?: string, group?: string): Promise<NearTokenSpotlightProbeResult>;
+    /** Fetch one recorded Spotlight score trace by tool callId. */
+    spotlightTrace(callId: string): Promise<SpotlightTrace | undefined>;
+    /** Fetch recent recorded Spotlight summaries (oldest first, newest at the bottom). */
+    spotlightRecentTraces(opts?: {
+        readonly sessionId?: string;
+        readonly version?: number;
+        readonly afterSeq?: number;
+    }): Promise<SpotlightTracesResponse>;
     /** Read the long-connection switch, the custom endpoint, and the origins they choose between. */
     link(): Promise<NearTokenLinkState>;
     /**
@@ -117,3 +134,4 @@ export interface NearTokenApi {
  * @returns the section's four calls.
  */
 export declare function createNearTokenApi(fetcher?: Fetch): NearTokenApi;
+export {};

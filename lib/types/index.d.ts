@@ -2,7 +2,7 @@ import z from '@deepseek-ai/schemastery';
 import type { Context, Volatile } from '@deepseek-ai/cordis';
 import type { NearTokenModelOverride } from './host/adapter.ts';
 import type { PrivacySettings } from './host/privacy/service.ts';
-import type { NearTokenModelMeta } from './protocol.ts';
+import type { NearTokenModelMeta, NearTokenSpotlightSettings } from './protocol.ts';
 /** Resolved configuration shape the loader hands to {@link apply}. */
 export interface Options {
     baseURL: string;
@@ -50,6 +50,8 @@ export interface Options {
         maxCharacters: number;
         timeoutMs: number;
     }>;
+    /** The Spotlight line-scoring setting: switch, model, group, effort, threshold, and budgets. */
+    spotlight: Volatile<NearTokenSpotlightSettings>;
 }
 /** Configuration surface; prototype keeps every knob optional. */
 export declare const Config: z<Schemastery.ObjectS<NoInfer<{
@@ -249,6 +251,28 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
         /** How long one search or fetch may take, in milliseconds. */
         timeoutMs: z<number, number, "defined">;
     }>>>, "volatile">;
+    /** Stencil Spotlight extraction tool (`spotlight`) configuration. */
+    spotlight: z<NoInfer<Schemastery.ObjectS<NoInfer<{
+        enabled: z<boolean, boolean, "defined">;
+        showVisualization: z<boolean, boolean, "defined">;
+        model: z<string, string, "defined">;
+        group: z<string, string, "defined">;
+        thinking: z<"low" | "medium" | "high" | "max" | "med", "low" | "medium" | "high" | "max" | "med", "defined">;
+        budgetChars: z<number, number, "defined">;
+        minChars: z<number, number, "defined">;
+        timeoutMs: z<number, number, "defined">;
+        threshold: z<number, number, "defined">;
+    }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
+        enabled: z<boolean, boolean, "defined">;
+        showVisualization: z<boolean, boolean, "defined">;
+        model: z<string, string, "defined">;
+        group: z<string, string, "defined">;
+        thinking: z<"low" | "medium" | "high" | "max" | "med", "low" | "medium" | "high" | "max" | "med", "defined">;
+        budgetChars: z<number, number, "defined">;
+        minChars: z<number, number, "defined">;
+        timeoutMs: z<number, number, "defined">;
+        threshold: z<number, number, "defined">;
+    }>>>, "volatile">;
 }>>, Schemastery.ObjectT<NoInfer<{
     /** Site root without a trailing slash. */
     baseURL: z<string, string, "defined">;
@@ -445,6 +469,28 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
         maxCharacters: z<number, number, "defined">;
         /** How long one search or fetch may take, in milliseconds. */
         timeoutMs: z<number, number, "defined">;
+    }>>>, "volatile">;
+    /** Stencil Spotlight extraction tool (`spotlight`) configuration. */
+    spotlight: z<NoInfer<Schemastery.ObjectS<NoInfer<{
+        enabled: z<boolean, boolean, "defined">;
+        showVisualization: z<boolean, boolean, "defined">;
+        model: z<string, string, "defined">;
+        group: z<string, string, "defined">;
+        thinking: z<"low" | "medium" | "high" | "max" | "med", "low" | "medium" | "high" | "max" | "med", "defined">;
+        budgetChars: z<number, number, "defined">;
+        minChars: z<number, number, "defined">;
+        timeoutMs: z<number, number, "defined">;
+        threshold: z<number, number, "defined">;
+    }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
+        enabled: z<boolean, boolean, "defined">;
+        showVisualization: z<boolean, boolean, "defined">;
+        model: z<string, string, "defined">;
+        group: z<string, string, "defined">;
+        thinking: z<"low" | "medium" | "high" | "max" | "med", "low" | "medium" | "high" | "max" | "med", "defined">;
+        budgetChars: z<number, number, "defined">;
+        minChars: z<number, number, "defined">;
+        timeoutMs: z<number, number, "defined">;
+        threshold: z<number, number, "defined">;
     }>>>, "volatile">;
 }>>, "plain">;
 /** Required services: the LLM registry the adapter mounts into. */

@@ -14,15 +14,18 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   AUTHORIZE_PATH, CANCEL_PATH, GROUP_PATH, GUARD_PATH, IMAGES_PATH, LINK_PATH, LOGOUT_PATH, MODELS_PATH, OPEN_PATH,
   PRIVACY_PATH,
-  REFRESH_PATH, SERVICE_TIER_PATH, STATUS_PATH, TOPUP_PATH, USAGE_PATH, isEndpointAddress, isServiceTier,
-  isUsageRange,
+  REFRESH_PATH, SERVICE_TIER_PATH, SPOTLIGHT_PATH, SPOTLIGHT_PROBE_PATH, SPOTLIGHT_TRACE_PATH, STATUS_PATH,
+  TOPUP_PATH, USAGE_PATH, isEndpointAddress, isServiceTier, isSpotlightThinking,
+  isUsageRange, normalizeSpotlightThinking,
 } from '../protocol.ts'
 import { NearTokenTopupError, type NearTokenTopupInfo, type NearTokenTopupOrder } from './topup.ts'
 import { normalizeAffiliateCode } from '../affiliate.ts'
 import type {
   NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardState, NearTokenImagesState, NearTokenLinkPatch,
   NearTokenLinkState, NearTokenModelMeta, NearTokenServiceTierPatch, NearTokenServiceTierState,
-  NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenUsageRange, NearTokenUsageState,
+  NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenSpotlightPatch,
+  NearTokenSpotlightProbeResult, NearTokenSpotlightState, NearTokenUsageRange, NearTokenUsageState,
+  SpotlightDiagnostics, SpotlightTrace, SpotlightTraceSummary,
 } from '../protocol.ts'
 import type { NearTokenAccount } from './account.ts'
 import type { JsonObject } from './new-api.ts'
@@ -129,6 +132,18 @@ export interface NearTokenRouteDeps {
    * @returns a refusal message, or nothing once the setting was stored.
    */
   saveImages: (body: unknown) => Promise<{ readonly message: string } | undefined>
+  /** Optional Spotlight settings and trace handlers. */
+  spotlight?: () => Promise<NearTokenSpotlightState>
+  saveSpotlight?: (patch: NearTokenSpotlightPatch) => Promise<void>
+  probeSpotlight?: (model?: string, group?: string) => Promise<NearTokenSpotlightProbeResult>
+  spotlightTrace?: (callId: string) => SpotlightTrace | undefined
+  spotlightRecentTraces?: (sessionId?: string, afterSeq?: number) => {
+    readonly version: number
+    readonly incremental?: boolean
+    readonly traces: readonly SpotlightTraceSummary[]
+    readonly diag: SpotlightDiagnostics
+  }
+  spotlightTraceVersion?: (sessionId?: string) => number
 }
 
 /** The facts a trust check reads off one request. */
@@ -557,6 +572,92 @@ export function registerNearTokenRoutes(ctx: Context, deps: NearTokenRouteDeps):
     await deps.openInBrowser(deps.baseURL().replace(/\/$/, '') + order.payUrl)
     sendJson(res, 200, { ok: true, tradeNo: order.tradeNo })
   })
+
+  if (deps.spotlight !== undefined && deps.saveSpotlight !== undefined) {
+    const getSpotlight = deps.spotlight
+    const setSpotlight = deps.saveSpotlight
+    mount(SPOTLIGHT_PATH, async (req, res) => {
+      if (rejected(trust, req, res)) return
+      if (req.method === 'GET') {
+        sendJson(res, 200, await getSpotlight())
+        return
+      }
+      if (req.method !== 'POST') {
+        sendMethodNotAllowed(res, 'GET, POST')
+        return
+      }
+      const body = await readJsonObject(req, res, MAX_BODY_BYTES)
+      if (body === undefined) return
+      const parsed = parseSpotlightPatch(body)
+      if (typeof parsed === 'string') {
+        sendJson(res, 400, { code: 'bad-request', message: parsed })
+        return
+      }
+      await setSpotlight(parsed)
+      sendJson(res, 200, await getSpotlight())
+    })
+  }
+
+  if (deps.probeSpotlight !== undefined) {
+    const probe = deps.probeSpotlight
+    mount(SPOTLIGHT_PROBE_PATH, async (req, res) => {
+      if (rejected(trust, req, res)) return
+      if (req.method !== 'POST') {
+        sendMethodNotAllowed(res, 'POST')
+        return
+      }
+      const body = await readJsonObject(req, res, MAX_BODY_BYTES)
+      if (body === undefined) return
+      const model = typeof body.model === 'string' ? body.model : undefined
+      const group = typeof body.group === 'string' ? body.group : undefined
+      sendJson(res, 200, await probe(model, group))
+    })
+  }
+
+  if (deps.spotlightTrace !== undefined) {
+    const readTrace = deps.spotlightTrace
+    const readRecent = deps.spotlightRecentTraces
+    const readVersion = deps.spotlightTraceVersion
+    mount(SPOTLIGHT_TRACE_PATH, async (req, res) => {
+      if (rejected(trust, req, res)) return
+      if (req.method !== 'GET') {
+        sendMethodNotAllowed(res, 'GET')
+        return
+      }
+      const callId = queryParam(req, 'callId')
+      if (callId !== undefined) {
+        const trace = readTrace(callId)
+        if (trace === undefined) {
+          sendJson(res, 404, { code: 'not-found', message: 'no spotlight trace for this callId' })
+          return
+        }
+        sendJson(res, 200, trace)
+        return
+      }
+      const sessionId = queryParam(req, 'sessionId')
+      const sinceRaw = queryParam(req, 'version')
+      const afterSeqRaw = queryParam(req, 'afterSeq')
+      const currentVersion = readVersion?.(sessionId) ?? 0
+      if (sinceRaw !== undefined && Number.parseInt(sinceRaw, 10) === currentVersion) {
+        sendJson(res, 200, { version: currentVersion, unchanged: true })
+        return
+      }
+      const parsedAfterSeq = afterSeqRaw === undefined ? undefined : Number.parseInt(afterSeqRaw, 10)
+      const afterSeq = parsedAfterSeq !== undefined && Number.isFinite(parsedAfterSeq) ? parsedAfterSeq : undefined
+      const snapshot = readRecent?.(sessionId, afterSeq) ?? {
+        version: currentVersion,
+        incremental: false,
+        traces: [],
+        diag: { seenCalls: 0 },
+      }
+      sendJson(res, 200, {
+        version: snapshot.version,
+        ...snapshot.incremental ? { incremental: true } : {},
+        traces: snapshot.traces,
+        diag: snapshot.diag,
+      })
+    })
+  }
 }
 
 /**
@@ -807,6 +908,66 @@ function parsePrivacyPatch(body: JsonObject): NearTokenPrivacyPatch | string {
       .map(entry => entry.trim())
       .filter(entry => entry !== '')
       .slice(0, MAX_PRIVACY_VALUES)
+  }
+  return patch
+}
+
+function parseSpotlightPatch(body: JsonObject): NearTokenSpotlightPatch | string {
+  const patch: {
+    enabled?: boolean
+    showVisualization?: boolean
+    model?: string
+    group?: string
+    thinking?: 'low' | 'med' | 'high' | 'max'
+    budgetChars?: number
+    minChars?: number
+    timeoutMs?: number
+    threshold?: number
+  } = {}
+  if (body.enabled !== undefined) {
+    if (typeof body.enabled !== 'boolean') return 'enabled 必须是 true 或 false'
+    patch.enabled = body.enabled
+  }
+  if (body.showVisualization !== undefined) {
+    if (typeof body.showVisualization !== 'boolean') return 'showVisualization 必须是 true 或 false'
+    patch.showVisualization = body.showVisualization
+  }
+  if (body.model !== undefined) {
+    if (typeof body.model !== 'string') return 'model 必须是字符串'
+    patch.model = body.model.trim()
+  }
+  if (body.group !== undefined) {
+    if (typeof body.group !== 'string') return 'group 必须是字符串'
+    patch.group = body.group.trim()
+  }
+  if (body.thinking !== undefined) {
+    const normalized = normalizeSpotlightThinking(body.thinking)
+    if (normalized === undefined) return 'thinking 必须是 low / med / high / max'
+    patch.thinking = normalized
+  }
+  if (body.budgetChars !== undefined) {
+    if (typeof body.budgetChars !== 'number' || !Number.isFinite(body.budgetChars) || body.budgetChars < 400 || body.budgetChars > 20_000) {
+      return 'budgetChars 必须是 400 到 20000 之间的整数'
+    }
+    patch.budgetChars = Math.trunc(body.budgetChars)
+  }
+  if (body.threshold !== undefined) {
+    if (typeof body.threshold !== 'number' || !Number.isFinite(body.threshold) || body.threshold < 0 || body.threshold > 1) {
+      return 'threshold 必须是 0 到 1 之间的数字'
+    }
+    patch.threshold = body.threshold
+  }
+  if (body.minChars !== undefined) {
+    if (typeof body.minChars !== 'number' || !Number.isFinite(body.minChars) || body.minChars < 0) {
+      return 'minChars 必须是非负整数'
+    }
+    patch.minChars = Math.trunc(body.minChars)
+  }
+  if (body.timeoutMs !== undefined) {
+    if (typeof body.timeoutMs !== 'number' || !Number.isFinite(body.timeoutMs) || body.timeoutMs < 1000) {
+      return 'timeoutMs 必须 >= 1000'
+    }
+    patch.timeoutMs = Math.trunc(body.timeoutMs)
   }
   return patch
 }

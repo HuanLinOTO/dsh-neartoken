@@ -23,11 +23,21 @@
  * @module
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis';
+export { SpotlightResultView, type SpotlightResultViewProps } from './SpotlightResultView.tsx';
 import { type GroupKey } from './locales.ts';
 declare module '@deepseek-ai/dsh-client-ui-slots' {
     interface LocaleNamespaceMap {
         /** The model menu's group level: its row, its pane, and their statuses. */
         modelGroups: GroupKey;
+    }
+    interface SlotMap {
+        'sidebar.right.pane.tab': {
+            kind: 'keyed';
+            scope: 'session';
+            inject: {
+                readonly sessionId?: string;
+            };
+        };
     }
 }
 /**

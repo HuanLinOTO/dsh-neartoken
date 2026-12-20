@@ -12,7 +12,7 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { type NearTokenTopupInfo, type NearTokenTopupOrder } from './topup.ts';
-import type { NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardState, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelMeta, NearTokenServiceTierPatch, NearTokenServiceTierState, NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenUsageRange, NearTokenUsageState } from '../protocol.ts';
+import type { NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardState, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelMeta, NearTokenServiceTierPatch, NearTokenServiceTierState, NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenSpotlightPatch, NearTokenSpotlightProbeResult, NearTokenSpotlightState, NearTokenUsageRange, NearTokenUsageState, SpotlightDiagnostics, SpotlightTrace, SpotlightTraceSummary } from '../protocol.ts';
 import type { NearTokenAccount } from './account.ts';
 import type { JsonObject } from './new-api.ts';
 /** What the routes need from the plugin. */
@@ -110,6 +110,18 @@ export interface NearTokenRouteDeps {
     saveImages: (body: unknown) => Promise<{
         readonly message: string;
     } | undefined>;
+    /** Optional Spotlight settings and trace handlers. */
+    spotlight?: () => Promise<NearTokenSpotlightState>;
+    saveSpotlight?: (patch: NearTokenSpotlightPatch) => Promise<void>;
+    probeSpotlight?: (model?: string, group?: string) => Promise<NearTokenSpotlightProbeResult>;
+    spotlightTrace?: (callId: string) => SpotlightTrace | undefined;
+    spotlightRecentTraces?: (sessionId?: string, afterSeq?: number) => {
+        readonly version: number;
+        readonly incremental?: boolean;
+        readonly traces: readonly SpotlightTraceSummary[];
+        readonly diag: SpotlightDiagnostics;
+    };
+    spotlightTraceVersion?: (sessionId?: string) => number;
 }
 /**
  * @param ctx - a context that carries `webServer`.

@@ -1,0 +1,461 @@
+/* Refined Spotlight right-sidebar panel (light & dark native, compositor-friendly). */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  color: var(--dsw-alias-label-primary, var(--foreground, inherit));
+  background: var(--dsw-alias-bg-module-platform, transparent);
+  font-size: 12px;
+  position: relative;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Top toolbar ─────────────────────────────────────────────────────────── */
+
+.toolbar {
+  flex: 0 0 auto;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.16));
+  box-sizing: border-box;
+}
+
+.toolbarLeft {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.backBtn {
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 5px;
+  padding: 3px 7px;
+  font-size: 11.5px;
+  line-height: 16px;
+  background: rgba(127, 127, 127, 0.1);
+  color: var(--dsw-alias-label-primary, inherit);
+  cursor: pointer;
+}
+
+.backBtn:hover {
+  background: rgba(127, 127, 127, 0.18);
+}
+
+.toolbarTitle {
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--dsw-alias-label-primary, inherit);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.countPill {
+  flex-shrink: 0;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.12);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, 0.85));
+}
+
+.toolbarRight {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.latencyText {
+  flex-shrink: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, 0.8));
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 6px;
+  background: rgba(127, 127, 127, 0.1);
+}
+
+.segBtn {
+  border: 0;
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-size: 11px;
+  line-height: 16px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, 0.85));
+  cursor: pointer;
+}
+
+.segBtn:hover {
+  color: var(--dsw-alias-label-primary, inherit);
+}
+
+.segBtnActive {
+  background: var(--dsw-alias-settings-card-fill, rgba(255, 255, 255, 0.14));
+  color: var(--dsw-alias-label-primary, inherit);
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* ── Virtual scroll containers ───────────────────────────────────────────── */
+
+.viewportList {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+  box-sizing: border-box;
+  contain: strict;
+}
+
+.viewportDetail {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+  box-sizing: border-box;
+  contain: strict;
+}
+
+.empty {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px 16px;
+  color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, 0.78));
+  font-size: 12px;
+}
+
+.diagError {
+  margin-top: 8px;
+  color: #ef4444;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+}
+
+.diagMuted {
+  margin-top: 6px;
+  opacity: 0.72;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+}
+
+/* Level-1: single GPU-translated slice inside a fixed-height canvas (0 sticky layers). */
+.listCanvas {
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.listSlice {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  will-change: transform;
+}
+
+/* Level-2: in-flow spacer + 2-column slice (ONLY 1 sticky gutter layer total). */
+.detailCanvas {
+  min-width: 100%;
+  width: max-content;
+  box-sizing: border-box;
+}
+
+.detailSlice {
+  display: flex;
+  align-items: flex-start;
+}
+
+.detailGutter {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex-shrink: 0;
+  width: 84px;
+  background: var(--dsw-alias-bg-module-platform, var(--background, #14161a));
+  border-right: 1px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.14));
+  box-sizing: border-box;
+}
+
+.detailCode {
+  flex: 1 0 auto;
+  min-width: 0;
+}
+
+/* ── Card header ─────────────────────────────────────────────────────────── */
+
+.cardHeader {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px;
+  border-top: 1px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.16));
+  border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.12));
+  background: var(--dsw-alias-settings-card-fill, rgba(127, 127, 127, 0.06));
+  cursor: pointer;
+  user-select: none;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.cardHeader:hover {
+  background: rgba(127, 127, 127, 0.12);
+}
+
+.cardHeaderLeft {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.toolBadge {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(127, 127, 127, 0.14);
+  color: var(--dsw-alias-label-primary, inherit);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 500;
+  font-size: 10.5px;
+  line-height: 16px;
+}
+
+.stepBadge {
+  flex-shrink: 0;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(16, 185, 129, 0.14);
+  color: rgba(16, 185, 129, 0.95);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  line-height: 16px;
+}
+
+.summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  color: var(--dsw-alias-label-primary, inherit);
+  opacity: 0.9;
+}
+
+.cardHeaderRight {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.savedBadge {
+  flex-shrink: 0;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(16, 185, 129, 0.12);
+  color: rgba(16, 185, 129, 0.95);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  line-height: 16px;
+}
+
+.cardStats {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, 0.8));
+}
+
+.chevron {
+  font-size: 13px;
+  line-height: 1;
+  color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, 0.65));
+}
+
+/* ── Level-1 flat grid line row (4 DOM nodes, 0 sticky layers) ───────────── */
+
+.listLineRow {
+  height: 21px;
+  display: grid;
+  grid-template-columns: 30px 36px minmax(0, 1fr);
+  align-items: stretch;
+  box-sizing: border-box;
+}
+
+.listLineKept {
+  background: rgba(16, 185, 129, 0.085);
+  box-shadow: inset 2px 0 0 0 rgba(16, 185, 129, 0.9);
+}
+
+/* ── Level-2 split gutter & code rows (no per-row opacity groups) ────────── */
+
+.gutterRow {
+  height: 21px;
+  display: grid;
+  grid-template-columns: 30px 18px 35px;
+  align-items: stretch;
+  box-sizing: border-box;
+  user-select: none;
+}
+
+.gutterKept {
+  background: rgba(16, 185, 129, 0.085);
+  box-shadow: inset 2px 0 0 0 rgba(16, 185, 129, 0.9);
+}
+
+.gutterDropped {
+  color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, 0.5));
+}
+
+.codeRow {
+  height: 21px;
+  line-height: 21px;
+  padding: 0 14px 0 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+  white-space: pre;
+  box-sizing: border-box;
+  color: var(--dsw-alias-label-primary, inherit);
+}
+
+.codeKept {
+  background: rgba(16, 185, 129, 0.085);
+}
+
+.codeDropped {
+  color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, 0.5));
+}
+
+/* ── Shared cells ────────────────────────────────────────────────────────── */
+
+.scoreCell {
+  line-height: 21px;
+  text-align: right;
+  padding-right: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.whyCell {
+  line-height: 21px;
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, 0.72));
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.lineNo {
+  line-height: 21px;
+  text-align: right;
+  padding-right: 7px;
+  border-right: 1px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.14));
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, 0.6));
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.detailLineNo {
+  line-height: 21px;
+  text-align: right;
+  padding-right: 7px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 10.5px;
+  color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, 0.6));
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.listLineText {
+  display: block;
+  line-height: 21px;
+  padding: 0 12px 0 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--dsw-alias-label-primary, inherit);
+}
+
+/* ── Compact folded-inactive separator & card spacer ─────────────────────── */
+
+.foldRow {
+  height: 20px;
+  line-height: 20px;
+  padding: 0 12px 0 76px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10.5px;
+  color: var(--dsw-alias-label-secondary, rgba(127, 127, 127, 0.65));
+  background: rgba(127, 127, 127, 0.035);
+  cursor: pointer;
+  user-select: none;
+  width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foldRow:hover {
+  background: rgba(127, 127, 127, 0.09);
+  color: var(--dsw-alias-label-primary, inherit);
+}
+
+.cardSpacer {
+  height: 8px;
+}
+
+/* ── Jump-to-latest pill ─────────────────────────────────────────────────── */
+
+.jumpBottom {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 4;
+  border: 1px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.3));
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--dsw-alias-settings-card-fill, rgba(24, 27, 32, 0.92));
+  color: var(--dsw-alias-label-primary, inherit);
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}

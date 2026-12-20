@@ -15,11 +15,12 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { readAffiliateCode } from '../affiliate.ts'
-import { computeAmountError, USAGE_RANGES } from '../protocol.ts'
+import { computeAmountError, SPOTLIGHT_THINKING_LEVELS, USAGE_RANGES } from '../protocol.ts'
 import type {
   NearTokenImageModelEntry, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelEntry,
-  NearTokenModelMeta, NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenStatus,
-  NearTokenTopupInfo, NearTokenUsageModel, NearTokenUsageRange, NearTokenUsageState, NearTokenUsageWindow,
+  NearTokenModelMeta, NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenSpotlightState,
+  NearTokenStatus, NearTokenTopupInfo, NearTokenUsageModel, NearTokenUsageRange, NearTokenUsageState,
+  NearTokenUsageWindow, SpotlightThinking,
 } from '../protocol.ts'
 import { NearTokenTopupRefusal, type NearTokenApi } from './api.ts'
 import { parseGroupLabel } from './groups.ts'
@@ -407,6 +408,7 @@ export function NearTokenSection({ api, t }: NearTokenSectionProps) {
       <PrivacySettings api={api} t={t} />
       {status?.configured === true ? <ModelWhitelist api={api} t={t} /> : null}
       {status?.configured === true ? <ImageGeneration api={api} t={t} /> : null}
+      {status?.configured === true ? <SpotlightSettings api={api} t={t} /> : null}
     </div>
   )
 }
@@ -1873,5 +1875,207 @@ function TopupPanel({
       {refusal === undefined ? null : <p className={css.notice}>{refusal}</p>}
       {notice === undefined ? null : <p className={css.hint}>{notice}</p>}
     </div>
+  )
+}
+
+/**
+ * Spotlight settings card: enable toggle, model/group selector, effort level
+ * (`low` / `medium` / `max`), score threshold, min-chars budget, and probe test.
+ */
+function SpotlightSettings({ api, t }: NearTokenSectionInjected) {
+  const [open, setOpen] = useState(false)
+  const [state, setState] = useState<NearTokenSpotlightState | undefined>(undefined)
+  const [enabled, setEnabled] = useState(false)
+  const [showVisualization, setShowVisualization] = useState(true)
+  const [model, setModel] = useState('Whiskers')
+  const [group, setGroup] = useState('')
+  const [thinking, setThinking] = useState<SpotlightThinking>('med')
+  const [budgetChars, setBudgetChars] = useState('3000')
+  const [busy, setBusy] = useState(false)
+  const [probing, setProbing] = useState(false)
+  const [probeMsg, setProbeMsg] = useState<string | undefined>(undefined)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState<string | undefined>(undefined)
+
+  const adopt = useCallback((next: NearTokenSpotlightState) => {
+    setState(next)
+    setEnabled(next.enabled)
+    setShowVisualization(next.showVisualization)
+    setModel(next.model)
+    setGroup(next.group)
+    setThinking(next.thinking)
+    setBudgetChars(String(next.budgetChars ?? 3_000))
+  }, [])
+
+  useEffect(() => {
+    let alive = true
+    void api.spotlight().then((next) => {
+      if (alive) adopt(next)
+    }).catch((failure: unknown) => {
+      if (alive) setError(t('spotlight.failed', { message: messageOf(failure) }))
+    })
+    return () => { alive = false }
+  }, [api, adopt, t])
+
+  const modelEntries = state?.models ?? []
+  const activeEntry = modelEntries.find(entry => entry.model === model)
+  const groups = activeEntry?.groups ?? []
+  const efforts = activeEntry?.thinkingLevels ?? SPOTLIGHT_THINKING_LEVELS
+
+  const save = async (): Promise<void> => {
+    setBusy(true)
+    setSaved(false)
+    setError(undefined)
+    try {
+      const parsedBudget = Math.max(400, Math.min(20_000, Number.parseInt(budgetChars, 10) || 3_000))
+      const next = await api.saveSpotlight({
+        enabled,
+        showVisualization,
+        model: model.trim() || 'Whiskers',
+        group,
+        thinking,
+        budgetChars: parsedBudget,
+      })
+      adopt(next)
+      setSaved(true)
+    } catch (failure: unknown) {
+      setError(t('spotlight.failed', { message: messageOf(failure) }))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const probe = async (): Promise<void> => {
+    setProbing(true)
+    setProbeMsg(undefined)
+    setError(undefined)
+    try {
+      const res = await api.probeSpotlight(model, group)
+      if (res.ok) {
+        setProbeMsg(t('spotlight.probeOk', { status: String(res.status) }))
+      } else {
+        setProbeMsg(t('spotlight.probeFail', { status: String(res.status), message: res.message ?? res.error ?? '' }))
+      }
+    } catch (failure: unknown) {
+      setError(t('spotlight.failed', { message: messageOf(failure) }))
+    } finally {
+      setProbing(false)
+    }
+  }
+
+  return (
+    <section className={css.card}>
+      <button
+        type="button"
+        className={css.cardToggle}
+        aria-expanded={open}
+        aria-label={t(open ? 'card.collapse' : 'card.expand')}
+        onClick={() => { setOpen(current => !current) }}
+      >
+        <span className={css.cardTitle}>{t('spotlight.title')}</span>
+        <span className={css.count}>
+          <span className={css.countPicked}>{t(enabled ? 'spotlight.on' : 'spotlight.off')}</span>
+          <span className={css.countDot} aria-hidden="true" />
+          <span className={css.countTotal}>{model} · {thinking}</span>
+        </span>
+        <IconChevronDownOutlineRegular
+          className={open ? `${css.chevron} ${css.chevronOpen}` : css.chevron}
+          size={14}
+        />
+      </button>
+      {!open ? null : (
+        <div className={css.cardBody}>
+          <p className={css.intro}>{t('spotlight.intro')}</p>
+          {state === undefined
+            ? (error === undefined ? <p className={css.hint}>{t('spotlight.loading')}</p> : null)
+            : (
+              <div className={css.form}>
+                <div className={css.settingRow}>
+                  <span className={css.settingLabel}>{t('spotlight.enable')}</span>
+                  <Switch
+                    checked={enabled}
+                    label={t('spotlight.enable')}
+                    onChange={(next) => { setSaved(false); setEnabled(next) }}
+                  />
+                </div>
+                <div className={css.settingRow}>
+                  <span className={css.settingLabel}>{t('spotlight.showVisualization')}</span>
+                  <Switch
+                    checked={showVisualization}
+                    label={t('spotlight.showVisualization')}
+                    onChange={(next) => { setSaved(false); setShowVisualization(next) }}
+                  />
+                </div>
+                <div className={css.settingRow}>
+                  <span className={css.settingLabel}>{t('spotlight.model')}</span>
+                  <select
+                    className={css.selectInput}
+                    value={model}
+                    onChange={(event) => {
+                      setSaved(false)
+                      setModel(event.target.value)
+                      setGroup('')
+                    }}
+                  >
+                    {modelEntries.length === 0
+                      ? <option value={model}>{model}</option>
+                      : modelEntries.map(entry => (
+                        <option key={entry.model} value={entry.model}>{entry.model}</option>
+                      ))}
+                  </select>
+                </div>
+                <div className={css.settingRow}>
+                  <span className={css.settingLabel}>{t('spotlight.group')}</span>
+                  <select
+                    className={css.selectInput}
+                    value={group}
+                    onChange={(event) => { setSaved(false); setGroup(event.target.value) }}
+                  >
+                    <option value="">{t('spotlight.groupAuto')}</option>
+                    {groups.map(name => (
+                      <option key={name} value={name}>{name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className={css.settingRow}>
+                  <span className={css.settingLabel}>{t('spotlight.thinking')}</span>
+                  <select
+                    className={css.selectInput}
+                    value={thinking}
+                    onChange={(event) => {
+                      setSaved(false)
+                      setThinking(event.target.value as SpotlightThinking)
+                    }}
+                  >
+                    {efforts.map(level => (
+                      <option key={level} value={level}>{level}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className={css.settingRow}>
+                  <span className={css.settingLabel}>{t('spotlight.budgetChars')}</span>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    value={budgetChars}
+                    onChange={(event) => { setSaved(false); setBudgetChars(event.target.value) }}
+                  />
+                </div>
+                <div className={css.actions}>
+                  <Button variant="primary" size="sm" disabled={busy} onClick={save}>
+                    {busy ? t('spotlight.saving') : t('spotlight.save')}
+                  </Button>
+                  <Button size="sm" disabled={probing} onClick={probe}>
+                    {probing ? t('spotlight.probing') : t('spotlight.probe')}
+                  </Button>
+                  {saved ? <span className={css.hint}>{t('spotlight.saved')}</span> : null}
+                </div>
+                {probeMsg === undefined ? null : <p className={css.hint}>{probeMsg}</p>}
+              </div>
+            )}
+          {error === undefined ? null : <p className={css.notice}>{error}</p>}
+        </div>
+      )}
+    </section>
   )
 }

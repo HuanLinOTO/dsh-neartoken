@@ -21,6 +21,9 @@ import type { DshGoDeps } from './host/dsh-go/types.ts'
 import { NearTokenAccount } from './host/account.ts'
 import { NearTokenExaClient } from './host/exa-client.ts'
 import { registerExaTools } from './host/exa-tools.ts'
+import { NearTokenSpotlightClient, SPOTLIGHT_DEFAULT_MODEL, spotlightCatalogModels } from './host/spotlight-client.ts'
+import { SpotlightTraceStore } from './host/spotlight-shaper.ts'
+import { registerSpotlightTool } from './host/spotlight-tool.ts'
 import { imageCatalog, NearTokenImageSettings, parseImagePatch } from './host/image-settings.ts'
 import { registerGenerateImageTool } from './host/image-tool.ts'
 import { registerReadAudioTool } from './host/audio-tool.ts'
@@ -46,8 +49,11 @@ import type {
   NearTokenPrivacyState,
   NearTokenServiceTierPatch,
   NearTokenServiceTierState,
+  NearTokenSpotlightPatch,
+  NearTokenSpotlightSettings,
+  NearTokenSpotlightState,
 } from './protocol.ts'
-import { isGptModel, isServiceTier } from './protocol.ts'
+import { isGptModel, isServiceTier, normalizeSpotlightThinking } from './protocol.ts'
 import { registerNearTokenRoutes } from './host/routes.ts'
 import type { ImageSource } from './host/wire-images.ts'
 import { NearTokenWhitelist } from './host/whitelist.ts'
@@ -195,6 +201,8 @@ export interface Options {
     maxCharacters: number
     timeoutMs: number
   }>
+  /** The Spotlight line-scoring setting: switch, model, group, effort, threshold, and budgets. */
+  spotlight: Volatile<NearTokenSpotlightSettings>
 }
 
 /** Configuration surface; prototype keeps every knob optional. */
@@ -450,6 +458,48 @@ export const Config = z.object({
   }).volatile().i18n(bilingual(
     'The web-search setting: whether the tools are mounted, the group they bill to, and the budgets behind a call.',
     '联网搜索：开关、账单分组，以及一次调用的预算',
+  )),
+  /** Stencil Spotlight extraction tool (`spotlight`) configuration. */
+  spotlight: z.object({
+    enabled: z.boolean().default(false).i18n(bilingual(
+      'Whether the spotlight tool and its system-prompt guidance are mounted for this profile.',
+      '是否为这个配置挂上 spotlight 工具及使用引导提示词',
+    )),
+    showVisualization: z.boolean().default(true).i18n(bilingual(
+      'Whether to show the Spotlight Right-Sidebar visualization panel.',
+      '是否在右侧栏显示 Spotlight 分数与采用行可视化',
+    )),
+    model: z.string().default(SPOTLIGHT_DEFAULT_MODEL).i18n(bilingual(
+      'Spotlight model name (defaults to Whiskers).',
+      'Spotlight 模型名称（默认 Whiskers）',
+    )),
+    group: z.string().default('').i18n(bilingual(
+      'Group to bill Spotlight calls to; empty picks the first group offering the model.',
+      'Spotlight 计费分组，留空使用首个可用分组',
+    )),
+    thinking: z.union([z.const('low'), z.const('med'), z.const('high'), z.const('max'), z.const('medium')]).default('med').i18n(bilingual(
+      'Spotlight reasoning effort (low / med / high / max).',
+      'Spotlight 思考强度（low / med / high / max）',
+    )),
+    budgetChars: z.number().step(100).min(400).max(20_000).default(3_000).i18n(bilingual(
+      'Default visible character budget for spotlight excerpts (OMP default: 3000).',
+      'spotlight 返回片段的默认字符预算（OMP 默认 3000）',
+    )),
+    minChars: z.number().step(1).min(0).default(0).i18n(bilingual(
+      'Legacy unused field kept for profile compatibility.',
+      '兼容旧配置的保留字段',
+    )),
+    timeoutMs: z.number().step(1).min(1_000).default(8_000).i18n(bilingual(
+      'Maximum time in milliseconds to wait for Spotlight before lexical fallback.',
+      'Spotlight 单次超时时间（毫秒），超时自动降级',
+    )),
+    threshold: z.number().min(0).max(1).default(0.55).i18n(bilingual(
+      'Legacy unused field kept for profile compatibility.',
+      '兼容旧配置的保留字段',
+    )),
+  }).volatile().i18n(bilingual(
+    'Spotlight extraction tool settings.',
+    'Spotlight 聚焦提取工具设置',
   )),
 })
 
@@ -832,6 +882,76 @@ export function apply(ctx: Context, config: Options): void {
     }
     syncExa()
   })
+  // Mounting the `spotlight` tool IS the switch (same lifecycle as generate_image):
+  // when enabled, the model gets the `spotlight` tool + system-prompt guidance to
+  // query large files / spilled outputs explicitly with a concrete `query`.
+  const spotlightTraces = new SpotlightTraceStore()
+  const spotlightClient = new NearTokenSpotlightClient({
+    baseURL: relayBaseURL,
+    apiKey: resolveApiKey,
+    routes: async () => await provider.fullCatalog(),
+    timeoutMs: () => config.spotlight.get().timeoutMs,
+  })
+  const readSpotlightSettings = (): NearTokenSpotlightSettings => {
+    const raw = config.spotlight.get()
+    return {
+      ...raw,
+      thinking: normalizeSpotlightThinking(raw.thinking) ?? 'med',
+      budgetChars: typeof raw.budgetChars === 'number' && Number.isFinite(raw.budgetChars) && raw.budgetChars >= 400
+        ? Math.trunc(raw.budgetChars)
+        : 3_000,
+    }
+  }
+  let syncSpotlightTool = (): void => {
+    // No tool service in this composition: setting stays stored and unused.
+  }
+  ctx.inject(['tools'], (toolCtx) => {
+    let registered: (() => void) | undefined
+    const sync = (): void => {
+      if (readSpotlightSettings().enabled) {
+        if (registered !== undefined) return
+        registered = toolCtx.effect(() => registerSpotlightTool(toolCtx, {
+          settings: readSpotlightSettings,
+          client: spotlightClient,
+          traces: spotlightTraces,
+        }), 'neartoken: spotlight')
+        return
+      }
+      if (registered === undefined) return
+      registered()
+      registered = undefined
+    }
+    syncSpotlightTool = sync
+    sync()
+  })
+  const spotlightState = async (): Promise<NearTokenSpotlightState> => {
+    const current = readSpotlightSettings()
+    const routes = await provider.fullCatalog().catch(() => [])
+    return {
+      ...current,
+      models: spotlightCatalogModels(routes),
+    }
+  }
+  const saveSpotlight = async (patch: NearTokenSpotlightPatch): Promise<void> => {
+    const settings = ctx.get('settings') as WhitelistSettings | undefined
+    if (settings === undefined) {
+      throw new Error('neartoken: spotlight settings need the settings service')
+    }
+    const current = readSpotlightSettings()
+    await settings.update(SETTINGS_NS, {
+      spotlight: {
+        enabled: patch.enabled ?? current.enabled,
+        showVisualization: patch.showVisualization ?? current.showVisualization,
+        model: patch.model ?? current.model,
+        group: patch.group ?? current.group,
+        thinking: normalizeSpotlightThinking(patch.thinking) ?? current.thinking,
+        budgetChars: patch.budgetChars ?? current.budgetChars,
+        minChars: patch.minChars ?? current.minChars,
+        timeoutMs: patch.timeoutMs ?? current.timeoutMs,
+      },
+    })
+    syncSpotlightTool()
+  }
   // A finished authorization is the moment the route appears: the site just
   // minted the key for this plugin, so the provider can serve immediately.
   const account = new NearTokenAccount(ctx, {
@@ -903,6 +1023,16 @@ export function apply(ctx: Context, config: Options): void {
         syncImageTool()
         return undefined
       },
+      spotlight: spotlightState,
+      saveSpotlight,
+      probeSpotlight: (model, group) => spotlightClient.probe(
+        model ?? config.spotlight.get().model,
+        group ?? config.spotlight.get().group,
+        true,
+      ),
+      spotlightTrace: (callId) => spotlightTraces.get(callId),
+      spotlightRecentTraces: (sessionId, afterSeq) => spotlightTraces.recentSummaries(100, sessionId, afterSeq),
+      spotlightTraceVersion: (sessionId) => spotlightTraces.versionFor(sessionId),
     })
   })
   // One session's own model switch, through the Host's Session controller: the

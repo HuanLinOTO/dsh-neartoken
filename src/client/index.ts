@@ -33,22 +33,51 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 // Type-only: pulls the settings shell's SlotMap merge ('settings.section').
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import { createNearTokenApi, type NearTokenApi } from './api.ts'
+import { createNearTokenApi, subscribeSpotlightState, type NearTokenApi } from './api.ts'
 import { MARK_OPTIONS, createRedactedRule } from './privacy.ts'
 import { RedactedText } from './RedactedText.tsx'
 import {
   GROUP_PANE_KEY, SERVICE_TIER_PANE_KEY, makeGroupMenuEntry, makeGroupPane, makeServiceTierPane,
   type GroupLevelFace,
 } from './GroupLevel.tsx'
+import { IconSparkleRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { NearTokenPicker, type PickerInjected } from './NearTokenPicker.tsx'
 import { NearTokenSection, type NearTokenSectionInjected } from './NearTokenSection.tsx'
+export { SpotlightResultView, type SpotlightResultViewProps } from './SpotlightResultView.tsx'
+import { makeSpotlightSidebarPanel } from './SpotlightSidebarPanel.tsx'
 import { loadSharedPicker, type SharedPickerModule } from './unified-model.ts'
 import { en, NS, zh, type GroupKey } from './locales.ts'
+
+const SPOTLIGHT_TAB_ID = 'dsh-neartoken:spotlight'
+const SPOTLIGHT_TAB_KIND = 'spotlight'
+
+interface SidebarRightTabsFace {
+  register(def: {
+    readonly id: string
+    readonly kind: string
+    readonly multiple?: boolean
+    readonly title: (address: string) => string
+    readonly guide?: readonly {
+      readonly id: string
+      readonly order: number
+      readonly title: () => string
+      readonly description?: () => string
+      readonly icon?: typeof IconSparkleRegular
+    }[]
+  }): () => void
+}
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** The model menu's group level: its row, its pane, and their statuses. */
     modelGroups: GroupKey
+  }
+  interface SlotMap {
+    'sidebar.right.pane.tab': {
+      kind: 'keyed'
+      scope: 'session'
+      inject: { readonly sessionId?: string }
+    }
   }
 }
 
@@ -104,9 +133,62 @@ export async function apply(ctx: ClientContext): Promise<void> {
     locale: NS,
   }, RedactedText))
 
-  // The one optional dependency of this half. A dynamic module-table request, so a
-  // profile that does not mount `dsh-unified-model` resolves it to undefined instead
-  // of failing this whole bundle.
+  // Independent right-sidebar tab for Spotlight visualization (native toolcall
+  // cards stay completely untouched). Controlled live by `showVisualization`.
+  const SpotlightSidebarPanel = makeSpotlightSidebarPanel(api)
+  let showSpotlightSidebar = false
+  let tabRegistry: SidebarRightTabsFace | undefined
+  let disposeSpotlightTab: (() => void) | undefined
+  let disposeSpotlightBody: (() => void) | undefined
+  const syncSpotlightSidebar = (): void => {
+    const shouldMount = showSpotlightSidebar && tabRegistry !== undefined
+    if (shouldMount && disposeSpotlightTab === undefined) {
+      disposeSpotlightTab = tabRegistry!.register({
+        id: SPOTLIGHT_TAB_ID,
+        kind: SPOTLIGHT_TAB_KIND,
+        title: () => t('spotlight.sidebarTitle'),
+        guide: [{
+          id: 'spotlight',
+          order: 45,
+          title: () => t('spotlight.sidebarTitle'),
+          description: () => t('spotlight.sidebarDesc'),
+          icon: IconSparkleRegular,
+        }],
+      })
+      disposeSpotlightBody = ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({
+        name: 'sidebar.right.pane.tab',
+        key: SPOTLIGHT_TAB_ID,
+        locale: NS,
+        inject: (sessionId: string) => ({ sessionId }),
+      }, SpotlightSidebarPanel))
+    } else if (!shouldMount && disposeSpotlightTab !== undefined) {
+      disposeSpotlightBody?.()
+      disposeSpotlightBody = undefined
+      disposeSpotlightTab()
+      disposeSpotlightTab = undefined
+    }
+  }
+  ctx.inject(['sidebarRightTabs'], (scope: ClientContext) => {
+    tabRegistry = (scope as unknown as { sidebarRightTabs?: SidebarRightTabsFace }).sidebarRightTabs
+    syncSpotlightSidebar()
+    scope.effect(() => () => {
+      tabRegistry = undefined
+      syncSpotlightSidebar()
+    }, 'ui-neartoken-provider: spotlight right-sidebar release')
+  })
+  const unsubscribeSpotlight = subscribeSpotlightState((state) => {
+    showSpotlightSidebar = state.showVisualization
+    syncSpotlightSidebar()
+  })
+  void api.spotlight().catch(() => undefined)
+  ctx.effect(() => () => {
+    unsubscribeSpotlight()
+    disposeSpotlightBody?.()
+    disposeSpotlightBody = undefined
+    disposeSpotlightTab?.()
+    disposeSpotlightTab = undefined
+  }, 'ui-neartoken-provider: spotlight right-sidebar')
+
   const shared = await loadSharedPicker()
   ctx.inject(['slots', 'modelDirectories'], (scope: ClientContext) => {
     if (shared === undefined) registerMenuLevel(scope, api)
