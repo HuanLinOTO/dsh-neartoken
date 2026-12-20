@@ -11,6 +11,7 @@ declare module '@deepseek-ai/dsh-llm' {
 import type { ImageRequestPolicy } from './wire-images.ts';
 import type { ImageSource } from './wire-images.ts';
 import type { PrivacyService } from './privacy/service.ts';
+import type { ParentSessionLookup } from './session-key.ts';
 export { decodeRoute } from './route-id.ts';
 /** Display name of the single provider route this adapter owns. */
 export declare const NEARTOKEN_PROVIDER_NAME = "NearToken";
@@ -70,6 +71,11 @@ export interface NearTokenDeps {
      * site reads as its own default.
      */
     serviceTiers?: () => NearTokenSessionPreferences | undefined;
+    /**
+     * Look up a subagent session's direct parent id so group and service-tier
+     * preferences follow the parent conversation when the child set none.
+     */
+    parentSession?: ParentSessionLookup;
 }
 /** The NearToken provider adapter. */
 export declare class NearTokenAdapter extends LlmAdapter {

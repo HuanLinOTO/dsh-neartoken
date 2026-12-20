@@ -46,7 +46,8 @@ import { inlineImages } from './wire-images.ts'
 import type { ImageRequestPolicy } from './wire-images.ts'
 import type { ImageSource } from './wire-images.ts'
 import type { PrivacyService } from './privacy/service.ts'
-import { sessionKeyOf } from './session-key.ts'
+import { resolveLineageChoice, sessionKeyOf, sessionLineageOf } from './session-key.ts'
+import type { ParentSessionLookup } from './session-key.ts'
 import { selectedRoutes } from './whitelist.ts'
 
 // Re-exported for callers that decode a catalog id without holding an adapter.
@@ -172,6 +173,11 @@ export interface NearTokenDeps {
    * site reads as its own default.
    */
   serviceTiers?: () => NearTokenSessionPreferences | undefined
+  /**
+   * Look up a subagent session's direct parent id so group and service-tier
+   * preferences follow the parent conversation when the child set none.
+   */
+  parentSession?: ParentSessionLookup
 }
 
 
@@ -306,20 +312,24 @@ export class NearTokenAdapter extends LlmAdapter {
     // The session travels as a header too, so a sticky-session rule can pin the
     // conversation to one upstream channel.
     const sessionId = sessionKeyOf(options)
+    // Subagent sessions keep their own id for channel affinity, while inheriting
+    // routing preferences (group, service tier) from the nearest ancestor that
+    // chose one.
+    const lineage = sessionLineageOf(sessionId, this.deps.parentSession)
     const preferences = this.deps.groups?.()
     await preferences?.ensureLoaded()
     // An id that still names a group outranks the stored choice; otherwise the
     // choice carries both the name the human saw and the site's reference, so a
     // group the site renamed keeps routing where it was put (see chat-select).
     const choice: GroupChoice | undefined = inlineGroup === undefined
-      ? preferences?.peekChoice(sessionId)
+      ? resolveLineageChoice(lineage, id => preferences?.peekChoice(id))
       : { value: inlineGroup }
     // The service tier is a per-conversation choice too, and only the GPT family
     // carries one. The default tier adds no field, so a conversation that never
     // chose one sends exactly the body this adapter always sent.
     const tierStore = this.deps.serviceTiers?.()
     await tierStore?.ensureLoaded()
-    const storedTier = tierStore?.peek(sessionId)
+    const storedTier = resolveLineageChoice(lineage, id => tierStore?.peek(id))
     const tierFields = isGptModel(model) && isServiceTier(storedTier) ? serviceTierFields(storedTier) : {}
     // The offering this request routes to: the conversation's own choice by
     // reference, then by name, and the catalog's first offering once that group

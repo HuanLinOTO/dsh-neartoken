@@ -18,3 +18,25 @@ import type { GenerateOptions } from '@deepseek-ai/dsh-llm';
  * @returns the session identity, or undefined when the request carries none.
  */
 export declare function sessionKeyOf(options: GenerateOptions): string | undefined;
+/**
+ * Look up a subagent session's direct parent session id.
+ * Returns undefined when the session has no parent, is not a subagent, or is
+ * unavailable in the current process.
+ */
+export type ParentSessionLookup = (sessionId: string) => string | undefined;
+/**
+ * Build the preference-lookup chain `[sessionId, parent, grandparent, ...]`.
+ * Stops at the first missing parent or cycle so a malformed header can never
+ * loop indefinitely.
+ * @param sessionId - the session initiating the lookup.
+ * @param parentOf - optional lookup returning a subagent's direct parent id.
+ * @returns ordered session ids from most specific to oldest ancestor.
+ */
+export declare function sessionLineageOf(sessionId: string | undefined, parentOf?: ParentSessionLookup): string[];
+/**
+ * Return the first defined preference along a session lineage chain.
+ * @param lineage - ordered session ids from {@link sessionLineageOf}.
+ * @param read - synchronous preference reader for one session id.
+ * @returns the first matching value, or undefined when none of the chain set one.
+ */
+export declare function resolveLineageChoice<T>(lineage: readonly string[], read: (sessionId: string) => T | undefined): T | undefined;

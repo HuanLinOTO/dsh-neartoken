@@ -31,6 +31,7 @@ import { NearTokenImageClient } from './host/images.ts'
 import { PrivacyService } from './host/privacy/service.ts'
 import type { PrivacySettings } from './host/privacy/service.ts'
 import { PRIVACY_NOTICE } from './host/privacy/notice.ts'
+import { resolveLineageChoice, sessionLineageOf } from './host/session-key.ts'
 import { NearTokenSessionPreferences } from './host/session-preference.ts'
 import { NearTokenProvider } from './host/provider-mount.ts'
 import { decodeRoute } from './host/route-id.ts'
@@ -594,6 +595,16 @@ export function apply(ctx: Context, config: Options): void {
     file: 'neartoken-service-tiers.json',
     logger: { warn: (message, error) => { ctx.logger.warn(message, error) } },
   })
+  // Subagent sessions inherit group and service-tier choices from their parent
+  // conversation while keeping their own session id for channel affinity.
+  const parentSessionOf = (id: string): string | undefined => {
+    const sessions = ctx.get('sessions') as {
+      get?: (sessionId: string) => { header?: { origin?: string; parentSession?: string } } | undefined
+    } | undefined
+    const header = sessions?.get?.(id)?.header
+    return header?.origin === 'subagent' ? header.parentSession : undefined
+  }
+  const lineageOf = (session: string): string[] => sessionLineageOf(session, parentSessionOf)
   const provider = new NearTokenProvider(ctx, {
     provider: PROVIDER,
     displayName: DISPLAY_NAME,
@@ -620,6 +631,7 @@ export function apply(ctx: Context, config: Options): void {
     privacy: () => privacy,
     groups: () => preferences,
     serviceTiers: () => tiers,
+    parentSession: parentSessionOf,
   })
   // The whitelist lives in this plugin's own profile entry, so a save is an
   // ordinary Settings write: it persists in the profile patch and the Loader
@@ -705,7 +717,7 @@ export function apply(ctx: Context, config: Options): void {
     // The same rule the request path uses, so the group this page states is the
     // group the next request reaches: the stored choice by reference, then by
     // name, then the catalog's first offering once that group is gone.
-    const stored = preferences.peekChoice(session)
+    const stored = resolveLineageChoice(lineageOf(session), id => preferences.peekChoice(id))
     const match = resolveOffering(offerings, stored)
     return {
       session,
@@ -746,7 +758,7 @@ export function apply(ctx: Context, config: Options): void {
    */
   const serviceTierState = async (session: string, model: string): Promise<NearTokenServiceTierState> => {
     const bare = decodeRoute(model).model
-    const stored = tiers.peek(session)
+    const stored = resolveLineageChoice(lineageOf(session), id => tiers.peek(id))
     const usable = isGptModel(bare) && isServiceTier(stored)
     return {
       session,

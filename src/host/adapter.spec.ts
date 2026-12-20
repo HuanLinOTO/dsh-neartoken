@@ -635,3 +635,91 @@ describe('stream service tier', () => {
     expect(await bodyOf('default::grok-4.6', 'ultrafast')).not.toHaveProperty('service_tier')
   })
 })
+
+describe('subagent preference inheritance', () => {
+  const routes: NearTokenRoute[] = [
+    ...expandRoutes(parsePricing({
+      data: [{ model_name: 'gpt-5.2', enable_groups: ['default', 'vip'] }],
+      group_refs: { default: '#1', vip: '#9' },
+    })),
+  ]
+
+  function createHarness(parentMap: Record<string, string | undefined>) {
+    const groups = new NearTokenSessionPreferences({ home: () => undefined })
+    const tiers = new NearTokenSessionPreferences({ home: () => undefined })
+    const adapter = new NearTokenAdapter({
+      routes: async () => routes, enabled: () => [], apiKey: async () => 'test-key', baseURL: () => 'https://example.test',
+      defaultContextWindow: () => 200_000, modelOverride: () => undefined,
+      attachments: () => undefined, imagePolicy: () => DEFAULT_IMAGE_REQUEST_POLICY,
+      antiDegrade: () => false, privacy: () => undefined,
+      groups: () => groups,
+      serviceTiers: () => tiers,
+      parentSession: id => parentMap[id],
+    })
+    const captured: Array<{ headers: Record<string, string>; body: Record<string, unknown> }> = []
+    globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+      captured.push({
+        headers: (init?.headers ?? {}) as Record<string, string>,
+        body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+      })
+      return new Response('data: [DONE]\n\n', { status: 200 })
+    }) as typeof fetch
+    return { groups, tiers, adapter, captured }
+  }
+
+  it('inherits parent group and service tier when the subagent set none, keeping its own session id', async () => {
+    const { groups, tiers, adapter, captured } = createHarness({ child: 'parent' })
+    await groups.set('parent', 'vip', '#9')
+    await tiers.set('parent', 'fast')
+
+    await dispatch(adapter, 'gpt-5.2', 'child')
+
+    expect(captured[0]?.headers['x-neartoken-group']).toBe('#9')
+    expect(captured[0]?.body.service_tier).toBe('fast')
+    expect(captured[0]?.body.prompt_cache_key).toBe('child')
+  })
+
+  it('walks multiple ancestor levels and stops at the closest override', async () => {
+    const { groups, tiers, adapter, captured } = createHarness({ grandchild: 'child', child: 'root' })
+    await groups.set('root', 'vip', '#9')
+    await tiers.set('root', 'ultrafast')
+    await groups.set('child', 'default', '#1')
+
+    await dispatch(adapter, 'gpt-5.2', 'grandchild')
+
+    expect(captured[0]?.headers['x-neartoken-group']).toBe('#1')
+    expect(captured[0]?.body.service_tier).toBe('ultrafast')
+  })
+
+  it('follows live updates on the parent conversation on the next request', async () => {
+    const { groups, tiers, adapter, captured } = createHarness({ child: 'parent' })
+    await groups.set('parent', 'default', '#1')
+    await tiers.set('parent', 'fast')
+    await dispatch(adapter, 'gpt-5.2', 'child')
+
+    await groups.set('parent', 'vip', '#9')
+    await tiers.set('parent', 'ultrafast')
+    await dispatch(adapter, 'gpt-5.2', 'child')
+
+    expect(captured[0]?.headers['x-neartoken-group']).toBe('#1')
+    expect(captured[0]?.body.service_tier).toBe('fast')
+    expect(captured[1]?.headers['x-neartoken-group']).toBe('#9')
+    expect(captured[1]?.body.service_tier).toBe('ultrafast')
+  })
+
+  it('prefers the subagent own choice over the parent and inline group over inherited choice', async () => {
+    const { groups, tiers, adapter, captured } = createHarness({ child: 'parent' })
+    await groups.set('parent', 'vip', '#9')
+    await tiers.set('parent', 'ultrafast')
+    await groups.set('child', 'default', '#1')
+    await tiers.set('child', 'fast')
+
+    await dispatch(adapter, 'gpt-5.2', 'child')
+    await dispatch(adapter, 'vip::gpt-5.2', 'child')
+
+    expect(captured[0]?.headers['x-neartoken-group']).toBe('#1')
+    expect(captured[0]?.body.service_tier).toBe('fast')
+    expect(captured[1]?.headers['x-neartoken-group']).toBe('#9')
+    expect(captured[1]?.body.service_tier).toBe('fast')
+  })
+})
