@@ -184,7 +184,7 @@ export function registerNearTokenRoutes(ctx: Context, deps: NearTokenRouteDeps):
   // through this scope once it appears and falls back with its scope; a Host
   // without the sub-service keeps serving `admit` from the route scope.
   let trust = ctx
-  ctx.inject(['connection.authentication'], (scope: Context) => {
+  ctx.inject(['connection:authentication'], (scope: Context) => {
     trust = scope
     scope.effect(() => () => { if (trust === scope) trust = ctx })
   })

@@ -804,7 +804,7 @@ describe('a route whose handler throws', () => {
 describe('the fence against a Host carrying connection.authentication', () => {
   /** The sub-service the newer Host provides; consumers declare it in inject. */
   class Authentication extends Service {
-    constructor(ctx: Context) { super(ctx, 'connection.authentication') }
+    constructor(ctx: Context) { super(ctx, 'connection:authentication') }
     authenticate(): { peer: unknown } { return { peer: { id: 'browser' } } }
   }
 
@@ -813,7 +813,7 @@ describe('the fence against a Host carrying connection.authentication', () => {
     private readonly authentication: { authenticate(): { peer: unknown } }
     constructor(ctx: Context) {
       super(ctx, 'connection')
-      this.authentication = (ctx as Context & Record<'connection.authentication', { authenticate(): { peer: unknown } }>)['connection.authentication']
+      this.authentication = (ctx as Context & Record<'connection:authentication', { authenticate(): { peer: unknown } }>)['connection:authentication']
     }
     admit(): { peer: unknown } | { rejection: 401 | 403 | 409 } { return this.authentication.authenticate() }
   }
@@ -835,7 +835,7 @@ describe('the fence against a Host carrying connection.authentication', () => {
     root.plugin({
       apply(ctx: Context) {
         new Authentication(ctx)
-        ctx.inject(['connection.authentication'], (scope: Context) => { new Connection(scope) })
+        ctx.inject(['connection:authentication'], (scope: Context) => { new Connection(scope) })
       },
     })
     registerNearTokenRoutes(root, {
