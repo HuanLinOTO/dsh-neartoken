@@ -36,7 +36,7 @@ import { NearTokenSessionPreferences } from './host/session-preference.ts'
 import { NearTokenProvider } from './host/provider-mount.ts'
 import { decodeRoute } from './host/route-id.ts'
 import { groupOffers } from './host/model-labels.ts'
-import { resolveOffering } from './host/chat-select.ts'
+import { resolveChatGroup } from './host/group-routing.ts'
 import { DEFAULT_DIRECT_ENDPOINT, relayBaseURL as resolveRelayBaseURL } from './host/relay.ts'
 import { openInSystemBrowser } from './host/browser.ts'
 import type {
@@ -711,21 +711,17 @@ export function apply(ctx: Context, config: Options): void {
    * @returns the choice, the catalog's fallback, and every group offering it.
    */
   const groupState = async (session: string, model: string): Promise<NearTokenGroupState> => {
-    const bare = decodeRoute(model).model
+    const { model: bare, group: inlineGroup } = decodeRoute(model)
     const offerings = (await provider.catalog()).filter(route => route.model === bare)
     const { groups, ratios } = groupOffers(offerings)
-    // The same rule the request path uses, so the group this page states is the
-    // group the next request reaches: the stored choice by reference, then by
-    // name, then the catalog's first offering once that group is gone.
-    const stored = resolveLineageChoice(lineageOf(session), id => preferences.peekChoice(id))
-    const match = resolveOffering(offerings, stored)
+    const match = await resolveChatGroup(offerings, preferences, lineageOf(session), inlineGroup, 'preview')
     return {
       session,
       model: bare,
       group: match?.route.group ?? '',
       // The first offering answering is the fallback, not the choice: the row
       // says so rather than claiming a group nobody picked.
-      chosen: stored !== undefined && match !== undefined && match.reason !== 'first',
+      chosen: match !== undefined && match.reason !== 'first',
       groups,
       ratios,
     }
@@ -747,7 +743,7 @@ export function apply(ctx: Context, config: Options): void {
     // The reference rides along with the name: the site keeps it across a
     // rename, so a renamed group keeps this conversation instead of dropping it
     // onto whatever the catalog happens to list first.
-    await preferences.set(patch.session, patch.group, picked.groupRef)
+    await preferences.set(patch.session, patch.group, picked.groupRef, bare)
     return undefined
   }
   /**

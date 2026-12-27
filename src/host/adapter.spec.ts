@@ -636,7 +636,7 @@ describe('stream service tier', () => {
   })
 })
 
-describe('subagent preference inheritance', () => {
+describe('conversation and subagent preference inheritance', () => {
   const routes: NearTokenRoute[] = [
     ...expandRoutes(parsePricing({
       data: [{ model_name: 'gpt-5.2', enable_groups: ['default', 'vip'] }],
@@ -721,5 +721,24 @@ describe('subagent preference inheritance', () => {
     expect(captured[0]?.body.service_tier).toBe('fast')
     expect(captured[1]?.headers['x-neartoken-group']).toBe('#9')
     expect(captured[1]?.body.service_tier).toBe('fast')
+  })
+
+  it('uses the last manual pick on the first request without moving active conversations', async () => {
+    const { groups, adapter, captured } = createHarness({ child: 'new' })
+    await groups.set('picker', 'vip', '#9', 'gpt-5.2')
+    await dispatch(adapter, 'gpt-5.2', 'new')
+    await groups.set('picker', 'default', '#1', 'gpt-5.2')
+    await dispatch(adapter, 'gpt-5.2', 'new')
+    await dispatch(adapter, 'gpt-5.2', 'child')
+    await dispatch(adapter, 'gpt-5.2', 'next')
+    expect(captured.map(call => call.headers['x-neartoken-group'])).toEqual(['#9', '#9', '#9', '#1'])
+  })
+
+  it('keeps an unavailable default out of requests and does not pin a catalog fallback', async () => {
+    const { groups, adapter, captured } = createHarness({})
+    await groups.set('picker', 'gone', '#99', 'gpt-5.2')
+    await dispatch(adapter, 'gpt-5.2', 'new')
+    expect(captured[0]?.headers['x-neartoken-group']).toBe('#1')
+    expect(groups.peekChoice('new')).toBeUndefined()
   })
 })

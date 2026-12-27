@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { NearTokenSessionPreferences } from './session-preference.ts'
+import { resolveChatGroup } from './group-routing.ts'
+import { expandRoutes, parsePricing } from './pricing.ts'
 
 /** The profile home each case gets to itself. */
 let home: string
@@ -37,6 +39,34 @@ describe('NearTokenSessionPreferences', () => {
     const restarted = table()
     await restarted.ensureLoaded()
     expect(restarted.peekChoice('session-a')).toEqual({ value: '[Internal] DeepSeek Cyber', ref: '#91' })
+  })
+
+  it('keeps a model default separately from a conversation override', async () => {
+    const first = table()
+    await first.set('session-b', '[满血] GPT', '#35', 'gpt-6-astra')
+    await first.set('session-a', '[低价] GPT', '#7')
+    expect(first.peekModelChoice('gpt-6-astra')).toEqual({ value: '[满血] GPT', ref: '#35' })
+    expect(first.peekChoice('session-a')).toEqual({ value: '[低价] GPT', ref: '#7' })
+
+    const restarted = table()
+    await restarted.ensureLoaded()
+    expect(restarted.peekModelChoice('gpt-6-astra')).toEqual({ value: '[满血] GPT', ref: '#35' })
+    expect(restarted.peekModelChoice('another-model')).toBeUndefined()
+    expect(restarted.peekChoice('session-a')?.ref).toBe('#7')
+  })
+
+  it('previews a renamed default on cold start without treating a menu read as a pick', async () => {
+    const model = 'gpt-6.3-astra'
+    await table().set('old', 'holiday', '#7', model)
+    const routes = expandRoutes(parsePricing({
+      data: [{ model_name: model, enable_groups: ['first', 'renamed'] }],
+      group_refs: { first: '#1', renamed: '#7' },
+    }))
+    const restarted = table()
+    const menu = await resolveChatGroup(routes, restarted, ['new'], undefined, 'preview')
+    expect(menu?.route.group).toBe('renamed')
+    expect(restarted.peekChoice('new')).toBeUndefined()
+    expect(await resolveChatGroup(routes, restarted, ['new'], undefined, 'request')).toEqual(menu)
   })
 
   it('restores a row written before references were stored', async () => {

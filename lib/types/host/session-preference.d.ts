@@ -21,6 +21,8 @@ export declare class NearTokenSessionPreferences {
     private readonly deps;
     /** The live choices, keyed by conversation id. */
     private readonly entries;
+    /** The live model defaults, keyed by bare model name. */
+    private readonly modelEntries;
     /** In-flight first read; every caller waits on the same one. */
     private loading;
     /** Whether the stored file was read; the request path never reads it twice. */
@@ -54,14 +56,19 @@ export declare class NearTokenSessionPreferences {
      * @returns the choice, or undefined when this conversation chose none.
      */
     peekChoice(session: string | undefined): SessionChoice | undefined;
+    /** Read the default choice for a model when a conversation has no override. */
+    peekModelChoice(model: string): SessionChoice | undefined;
     /**
      * Record one conversation's choice and mirror the table to disk.
      * @param session - the conversation the choice belongs to.
      * @param value - the value to use from now on.
      * @param ref - the identity behind that value, when the caller knows one.
+     * @param rememberForModel - only a manual pick updates the model default.
      * @returns after the write landed, or was found unnecessary.
      */
-    set(session: string, value: string, ref?: string): Promise<void>;
+    set(session: string, value: string, ref?: string, rememberForModel?: string): Promise<void>;
+    /** Freeze a new root conversation's first default without changing any other session. */
+    pinIfUnset(session: string, choice: SessionChoice): Promise<void>;
     /**
      * Move one entry to the young end of the eviction order.
      * @param session - the conversation that was just read.

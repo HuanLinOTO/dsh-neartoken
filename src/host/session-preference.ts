@@ -102,6 +102,8 @@ function rowsOf(parsed: unknown): StoredValue[] {
 export class NearTokenSessionPreferences {
   /** The live choices, keyed by conversation id. */
   private readonly entries = new Map<string, StoredValue>()
+  /** The live model defaults, keyed by bare model name. */
+  private readonly modelEntries = new Map<string, SessionChoice>()
   /** In-flight first read; every caller waits on the same one. */
   private loading: Promise<void> | undefined
   /** Whether the stored file was read; the request path never reads it twice. */
@@ -157,25 +159,39 @@ export class NearTokenSessionPreferences {
     return entry.ref === undefined ? { value: entry.value } : { value: entry.value, ref: entry.ref }
   }
 
+  /** Read the default choice for a model when a conversation has no override. */
+  peekModelChoice(model: string): SessionChoice | undefined {
+    return this.modelEntries.get(model)
+  }
+
   /**
    * Record one conversation's choice and mirror the table to disk.
    * @param session - the conversation the choice belongs to.
    * @param value - the value to use from now on.
    * @param ref - the identity behind that value, when the caller knows one.
+   * @param rememberForModel - only a manual pick updates the model default.
    * @returns after the write landed, or was found unnecessary.
    */
-  async set(session: string, value: string, ref?: string): Promise<void> {
+  async set(session: string, value: string, ref?: string, rememberForModel?: string): Promise<void> {
     if (session === '' || value === '') return
     await this.ensureLoaded()
-    const stored: StoredValue = {
-      session,
-      value,
-      ...ref === undefined || ref === '' ? {} : { ref },
-      at: Date.now(),
-    }
-    this.entries.set(session, stored)
+    const choice = ref ? { value, ref } : { value }
+    // Commit both changes in the same atomic write. Session eviction never
+    // removes a model default or promotes a recently read session to default.
+    if (rememberForModel) this.modelEntries.set(rememberForModel, choice)
+    this.entries.set(session, { session, ...choice, at: Date.now() })
     this.evict()
     await this.persist()
+  }
+
+  /** Freeze a new root conversation's first default without changing any other session. */
+  async pinIfUnset(session: string, choice: SessionChoice): Promise<void> {
+    await this.ensureLoaded()
+    if (!this.entries.has(session)) {
+      this.entries.set(session, { session, ...choice, at: Date.now() })
+      this.evict()
+      await this.persist()
+    }
   }
 
   /**
@@ -234,6 +250,16 @@ export class NearTokenSessionPreferences {
       return
     }
     for (const row of rowsOf(parsed)) this.entries.set(row.session, row)
+    // Old files only contain sessions. They have no model information to infer
+    // a safe default from, so wait for an explicit pick after the upgrade.
+    if (typeof parsed === 'object' && parsed !== null && 'version' in parsed && parsed.version === STORE_VERSION
+      && 'models' in parsed && Array.isArray(parsed.models)) {
+      for (const row of parsed.models) {
+        if (typeof row?.model !== 'string' || !row.model || typeof row.value !== 'string' || !row.value) continue
+        const ref = typeof row.ref === 'string' && row.ref !== '' ? row.ref : undefined
+        this.modelEntries.set(row.model, ref ? { value: row.value, ref } : { value: row.value })
+      }
+    }
     this.evict()
   }
 
@@ -252,8 +278,9 @@ export class NearTokenSessionPreferences {
       // filesystem and replaces the old table in a single step.
       const staging = `${path}.tmp`
       const sessions = [...this.entries.values()].sort((left, right) => left.at - right.at)
+      const models = this.modelEntries.size === 0 ? undefined : [...this.modelEntries].map(([model, choice]) => ({ model, ...choice }))
       try {
-        await writeFile(staging, JSON.stringify({ version: STORE_VERSION, sessions }), 'utf8')
+        await writeFile(staging, JSON.stringify({ version: STORE_VERSION, sessions, models }), 'utf8')
         await rename(staging, path)
       } catch (error) {
         this.deps.logger?.warn?.('neartoken: could not store the preferences', error)
