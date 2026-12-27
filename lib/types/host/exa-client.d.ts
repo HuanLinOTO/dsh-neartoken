@@ -118,7 +118,7 @@ export declare function searchBody(args: ExaSearchArgs): Record<string, unknown>
  */
 export declare function contentsBody(args: ExaFetchArgs): Record<string, unknown>;
 /**
- * Ask one New API deployment to search the web through Exa.
+ * Ask NearToken to search the web through Exa.
  *
  * One call is one billed search: the site prices it by the search depth and the
  * result count the body asks for, so the arguments decide the price before the

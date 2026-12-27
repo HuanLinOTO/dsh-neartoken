@@ -101,6 +101,8 @@ export interface DshGoDeps {
   /** The Gemini-4 anti-degradation switch. */
   guard(): NearTokenGuardState
   saveGuard(enabled: boolean): Promise<void>
+  /** Saved preferred group reference (`"#3"`) keyed by bare model id. */
+  preferredGroups?(): Readonly<Record<string, string>>
   /**
    * Remember this conversation's group for one model. The catalog lists a
    * model once, so which group it reaches is a per-conversation choice that
@@ -108,8 +110,9 @@ export interface DshGoDeps {
    * @param sessionId - the conversation; a scope without one keeps no choice.
    * @param model - the bare model name.
    * @param group - the group to route through from now on.
+   * @param remember - whether to also persist this group's ref as the model's preferred default.
    */
-  saveGroup(sessionId: string | undefined, model: string, group: string): Promise<void>
+  saveGroup(sessionId: string | undefined, model: string, group: string, remember?: boolean): Promise<void>
   /** Switch this conversation's model, through the session controller. */
   selectModel(sessionId: string | undefined, selection: { model: string; reasoningEffort?: string }): Promise<void>
   /** Ask the App to re-read one panel's view after its phase changed. */

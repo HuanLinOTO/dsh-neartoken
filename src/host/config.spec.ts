@@ -26,6 +26,7 @@ async function resolved(input: Record<string, unknown>): Promise<{
   defaultContextWindow: number
   modelOverrides: Record<string, unknown>
   enabledModels: { get(): readonly string[] }
+  preferredGroups: { get(): Readonly<Record<string, string>> }
 }> {
   let resolvedConfig: unknown
   const ctx = new Context()
@@ -49,6 +50,7 @@ async function resolved(input: Record<string, unknown>): Promise<{
     defaultContextWindow: number
     modelOverrides: Record<string, unknown>
     enabledModels: { get(): readonly string[] }
+    preferredGroups: { get(): Readonly<Record<string, string>> }
   }
 }
 
@@ -110,5 +112,12 @@ describe('Config', () => {
   it('resolves a stored whitelist to the names it was saved with', async () => {
     expect((await resolved({ enabledModels: ['glm-5.3', 'grok-4.6'] })).enabledModels.get())
       .toEqual(['glm-5.3', 'grok-4.6'])
+  })
+
+  it('marks preferredGroups volatile and persists bare modelId -> groupRef mappings', async () => {
+    expect(Config.dict?.preferredGroups?.meta.volatile).toBe(true)
+    expect((await resolved({})).preferredGroups.get()).toEqual({})
+    expect((await resolved({ preferredGroups: { 'gpt-5.5': '#3', 'claude-opus-5': '#9' } })).preferredGroups.get())
+      .toEqual({ 'gpt-5.5': '#3', 'claude-opus-5': '#9' })
   })
 })

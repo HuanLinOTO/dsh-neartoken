@@ -1,5 +1,5 @@
 /**
- * Stencil Spotlight (`/v1/spotlight`) HTTP client over one New API deployment.
+ * Stencil Spotlight (`/v1/spotlight`) HTTP client for NearToken.
  *
  * Aligns with OMP's `SpotlightClient`:
  * - Uses completion-style probes (`The most important line in this output is: `

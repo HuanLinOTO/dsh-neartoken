@@ -484,9 +484,18 @@ export function registerNearTokenRoutes(ctx: Context, deps: NearTokenRouteDeps):
       sendJson(res, 400, { code: 'bad-request', message: 'session、model 和 group 都必须是非空字符串' })
       return
     }
+    if (body.remember !== undefined && typeof body.remember !== 'boolean') {
+      sendJson(res, 400, { code: 'bad-request', message: 'remember 必须是布尔值' })
+      return
+    }
     // A refused choice leaves the stored preference where it was; the menu puts
     // its selection back and reports the message the mount answers.
-    const refusal = await deps.saveGroup({ session, model, group })
+    const refusal = await deps.saveGroup({
+      session,
+      model,
+      group,
+      ...body.remember === undefined ? {} : { remember: body.remember },
+    })
     if (refusal !== undefined) {
       sendJson(res, 409, { code: 'group-refused', message: refusal.message })
       return

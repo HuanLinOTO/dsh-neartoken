@@ -242,8 +242,9 @@ function registerMenuLevel(scope: ClientContext, api: NearTokenApi): void {
       const bare = at <= 0 ? '' : legacyId.slice(at + 2)
       if (at <= 0 || bare === '') return false
       // Remember the group the stale id named before the selection moves, so
-      // the conversation keeps routing through the tier the user picked.
-      await api.saveGroup({ session: sessionId, model: bare, group: legacyId.slice(0, at) })
+      // the conversation keeps routing through the tier the user picked without
+      // overwriting the saved model-level preferred group.
+      await api.saveGroup({ session: sessionId, model: bare, group: legacyId.slice(0, at), remember: false })
       const directory = models.directoryFor(
         sessionId as Parameters<typeof models.directoryFor>[0],
       )

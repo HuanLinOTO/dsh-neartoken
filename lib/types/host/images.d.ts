@@ -1,14 +1,14 @@
 /**
- * Image generation over one New API deployment: the two request shapes its
- * image models accept and the two result envelopes they answer with.
+ * Image generation for NearToken: the request shapes its image models accept
+ * and the result envelopes they answer with.
  *
  * The site lists picture generators next to chat models, and they do not share
  * one API. A model the catalog marks `image-generation` is asked through the
  * task endpoint (`POST /v1/images/tasks`): the site answers a durable task id at
  * once and the picture arrives by polling, because a slow generator outlives
  * any single HTTP response. The same endpoint answers the picture itself when
- * nothing claims the model as a task, and a site too old to know it answers 404
- * — the synchronous `POST /v1/images/generations` is then used once. The
+ * nothing claims the model as a task, and a 404 falls back once to the
+ * synchronous `POST /v1/images/generations`. The
  * Gemini-shaped ones (nano-banana, `*-image`) answer a chat completion whose
  * text embeds the picture. A call that starts from reference pictures goes to
  * the edit surface (`POST /v1/images/edits`) instead, which is where the site
@@ -185,8 +185,8 @@ export declare class NearTokenImageClient {
      * itself when it does not.
      *
      * Which of the two an answer is, is the answer's own business — a task id
-     * means polling, `data[]` means the picture is already here, and a 404 means
-     * this site predates the task endpoint. Choosing by configuration would break
+     * means polling, `data[]` means the picture is already here, and a 404 falls
+     * back to the synchronous generation endpoint. Choosing by configuration would break
      * the moment the site ships or drops a task plugin.
      * @param request - the attempt.
      * @param pictures - reference pictures, already encoded.

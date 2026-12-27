@@ -371,6 +371,12 @@ export interface NearTokenGroupPatch {
   readonly model: string
   /** The group to route through from now on. */
   readonly group: string
+  /**
+   * Whether to also store this group's reference as the model's preferred
+   * default for future conversations. Defaults to true; automatic legacy
+   * migrations pass false so they do not overwrite the user's preference.
+   */
+  readonly remember?: boolean
 }
 
 /**
@@ -564,7 +570,7 @@ export interface NearTokenUsageWindow {
 /**
  * The usage-overview path: `GET ?range=day|week|month` answers a window.
  *
- * A site that predates the endpoint, or one that cannot be reached, answers
+ * When the endpoint is unavailable, or cannot be reached, it answers
  * `available: false` with the reason — the page then says so in one line
  * instead of drawing an empty chart that would read as "no usage".
  */

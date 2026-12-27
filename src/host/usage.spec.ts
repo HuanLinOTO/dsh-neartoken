@@ -4,7 +4,7 @@
  * currency and the totals printed with its symbol.
  *
  * The two "no window" answers are asserted apart, because the page prints a
- * different sentence for each: a deployment that predates the endpoint is not
+ * different sentence for each: an unsupported endpoint response is not
  * a site that cannot be reached, and only one of them is worth acting on.
  */
 import { afterEach, describe, expect, it } from 'vitest'

@@ -345,7 +345,7 @@ export class NearTokenAccount {
         sessionToken: key,
       })
     } catch (_error) {
-      // An unreachable site, or a deployment older than the endpoint.
+      // Unreachable site or wallet endpoint error.
       return
     }
     if (body.success !== true) return

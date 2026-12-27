@@ -5,7 +5,7 @@
  *
  * The site answers raw quota units, so every money figure is scaled through
  * {@link MoneyFormat} — the same facts the wallet card prints with. Nothing here
- * judges the answer beyond its shape: a site that predates the endpoint, and a
+ * judges the answer beyond its shape: an unsupported endpoint response, and a
  * site that cannot be reached, are both stated as "no window to draw" with the
  * reason the page labels.
  *

@@ -139,7 +139,7 @@ describe('declared wire and stateful responses', () => {
       data: [{ model_name: 'm', enable_groups: ['g'], responses_stateful: value }],
     }).models[0]?.statefulResponses
     expect(read(true)).toBe(true)
-    // A site older than this field answers nothing, and nothing means stateless.
+    // An absent field means stateless.
     for (const value of [false, 'true', 1, undefined]) expect(read(value)).toBeUndefined()
   })
 

@@ -129,8 +129,7 @@ function accountOver(
     if (path === '/api/dsh/device/token') return queue.shift() ?? { success: false, message: 'authorization_pending' }
     if (path === '/api/dsh/device/revoke') return { success: true }
     if (path === '/api/dsh/device/wallet') {
-      // 'unreachable' models a deployment older than the endpoint: a 404 page
-      // whose body is not JSON.
+      // 'unreachable' models an error response whose body is not JSON (e.g. a 404 page).
       if (options.wallet === 'unreachable') {
         return new Response('<html>404</html>', { status: 404, headers: { 'content-type': 'text/html' } })
       }

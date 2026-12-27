@@ -3,7 +3,7 @@
  *
  * Every call carries the whole tool set, so a body is routinely tens to
  * hundreds of kilobytes of repetitive JSON, and a session with a screenshot in
- * it is several megabytes. The upstream (a New API deployment) decompresses a
+ * it is several megabytes. NearToken decompresses a
  * `content-encoding` of gzip, brotli, or zstd before it reads the body — see
  * HANDOFF-new-api.md — so the only question is which encoding buys the most
  * bytes per millisecond.

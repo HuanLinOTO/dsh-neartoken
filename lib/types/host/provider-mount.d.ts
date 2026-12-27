@@ -47,6 +47,8 @@ export interface NearTokenProviderDeps {
     privacy: () => PrivacyService | undefined;
     /** The group each conversation routes through, when the composition keeps them. */
     groups?: () => NearTokenSessionPreferences | undefined;
+    /** Saved preferred group reference (`"#3"`) keyed by bare model id. */
+    preferredGroups?: () => Readonly<Record<string, string>> | undefined;
     /** The service tier each GPT conversation asks for, when the composition keeps them. */
     serviceTiers?: () => NearTokenSessionPreferences | undefined;
     /** Look up a subagent session's direct parent id for preference inheritance. */

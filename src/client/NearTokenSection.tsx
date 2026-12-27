@@ -585,8 +585,8 @@ function hostOf(url: string): string {
  * The usage overview: what the account spent and billed over one window, with
  * the per-model stack behind those numbers.
  *
- * The window is re-read whenever the range switch moves. A site that predates
- * the endpoint, or one out of reach, answers a reason instead of a window, so
+ * The window is re-read whenever the range switch moves. When the endpoint is
+ * unsupported or out of reach, it answers a reason instead of a window, so
  * the card states it in one quiet line rather than drawing an empty chart that
  * would read as "nothing billed".
  * @param props - the injected route carrier and translate.

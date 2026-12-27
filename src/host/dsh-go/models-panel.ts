@@ -233,16 +233,28 @@ function groupOptionLabel(group: string, ratio: number | undefined): string {
  * The effort follows the model.
  * @param models - the folded catalog.
  * @param draft - what this conversation last chose.
+ * @param preferredGroups - saved preferred group refs keyed by bare model id.
+ * @param preferModelGroup - whether to prefer `preferredGroups[model]` over the draft's group.
  * @returns the resolved choice, or undefined for an empty catalog.
  */
-function resolveSelection(models: readonly ChatModel[], draft: ScopeDraft): Selection | undefined {
+function resolveSelection(
+  models: readonly ChatModel[],
+  draft: ScopeDraft,
+  preferredGroups?: Readonly<Record<string, string>>,
+  preferModelGroup = false,
+): Selection | undefined {
   const anchor = models.find(entry => entry.model === draft.model) ?? models[0]
   if (anchor === undefined) return undefined
+  const preferredRef = preferredGroups?.[anchor.model]
+  const preferredVariant = preferModelGroup && preferredRef !== undefined && preferredRef !== ''
+    ? anchor.variants.find(variant => variant.groupRef === preferredRef)
+    : undefined
   const offered = draft.group !== undefined
     && anchor.variants.some(variant => variant.group === draft.group)
-  const group = offered
-    ? draft.group
-    : bestVariant(anchor.variants, draft.group)?.variant.group ?? anchor.variants[0]?.group
+  const group = preferredVariant?.group
+    ?? (offered
+      ? draft.group
+      : bestVariant(anchor.variants, draft.group)?.variant.group ?? anchor.variants[0]?.group)
   if (group === undefined) return undefined
   const variant = anchor.variants.find(candidate => candidate.group === group)
   if (variant === undefined) return undefined
@@ -560,7 +572,7 @@ export function modelsPanel(deps: DshGoDeps): DshGoPanelDef {
   const snapshotOf = (scope: DshGoScope): DshGoView => {
     const draft = drafts.get(keyOf(scope)) ?? {}
     const models = foldRoutes(catalog.routes)
-    const selection = resolveSelection(models, draft)
+    const selection = resolveSelection(models, draft, deps.preferredGroups?.(), draft.group === undefined)
     const vendors = vendorsOf(models)
     return {
       ...choiceValues(selection, draft, listedVendor(vendors, draft, selection)),
@@ -600,17 +612,25 @@ export function modelsPanel(deps: DshGoDeps): DshGoPanelDef {
    * @param patch - the part of the draft this choice changes.
    * @returns the effects to return.
    */
-  const commit = (scope: DshGoScope, patch: ScopeDraft): DshGoEffect[] => {
+  const commit = (scope: DshGoScope, patch: ScopeDraft, remember = false): DshGoEffect[] => {
     const key = keyOf(scope)
-    const next = resolveSelection(foldRoutes(catalog.routes), { ...drafts.get(key), ...patch })
+    const previous = drafts.get(key)
+    const modelChanged = patch.model !== undefined && patch.model !== previous?.model
+    const preferModelGroup = patch.group === undefined && (previous?.group === undefined || modelChanged)
+    const next = resolveSelection(
+      foldRoutes(catalog.routes),
+      { ...previous, ...patch },
+      deps.preferredGroups?.(),
+      preferModelGroup,
+    )
     if (next === undefined) {
       // Nothing to route to yet: the choice is still remembered for the redraw.
-      drafts.set(key, { ...drafts.get(key), ...patch })
+      drafts.set(key, { ...previous, ...patch })
       redrawView()
       return []
     }
     drafts.set(key, {
-      ...drafts.get(key),
+      ...previous,
       // A refusal that this switch replaces is no longer news.
       error: undefined,
       group: next.group,
@@ -620,7 +640,7 @@ export function modelsPanel(deps: DshGoDeps): DshGoPanelDef {
     // The group is a routing choice the catalog no longer carries in the model
     // id, so it is stored first: a selection that landed without it would send
     // the next request through whichever offering the catalog lists first.
-    void deps.saveGroup(scope.sessionId, next.model, next.group)
+    void deps.saveGroup(scope.sessionId, next.model, next.group, remember)
       .then(() => deps.selectModel(scope.sessionId, {
         model: next.model,
         ...next.effort === undefined ? {} : { reasoningEffort: next.effort },
@@ -685,7 +705,7 @@ export function modelsPanel(deps: DshGoDeps): DshGoPanelDef {
     const link = deps.link()
     const guard = deps.guard()
     const models = foldRoutes(catalog.routes)
-    const selection = resolveSelection(models, draft)
+    const selection = resolveSelection(models, draft, deps.preferredGroups?.(), draft.group === undefined)
     const pending = !catalog.loaded && catalog.error === undefined
     if (selection !== undefined && catalog.loaded) {
       // Seeding the draft here is what lets a tap re-resolve against the same
@@ -752,11 +772,12 @@ export function modelsPanel(deps: DshGoDeps): DshGoPanelDef {
         if (typeof model !== 'string' || model === '') return []
         return commit(scope, { model })
       }),
-      // A group pick only re-routes the model already shown.
+      // A group pick only re-routes the model already shown, and updates the
+      // model's preferred default for future conversations.
       group: safe((scope, event) => {
         const group = changed(event)
         if (typeof group !== 'string' || group === '') return []
-        return commit(scope, { group })
+        return commit(scope, { group }, true)
       }),
       effort: safe((scope, event) => {
         const effort = changed(event)

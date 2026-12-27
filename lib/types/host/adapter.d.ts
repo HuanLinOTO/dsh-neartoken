@@ -66,6 +66,11 @@ export interface NearTokenDeps {
      */
     groups?: () => NearTokenSessionPreferences | undefined;
     /**
+     * Saved preferred group reference (`"#3"`) keyed by bare model id, used when
+     * the session (and its ancestors) has no matching choice for that model.
+     */
+    preferredGroups?: () => Readonly<Record<string, string>> | undefined;
+    /**
      * The service tier each GPT conversation asks for, when this composition
      * keeps them. Undefined sends no `service_tier` at all, which is what the
      * site reads as its own default.

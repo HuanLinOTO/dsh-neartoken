@@ -1,5 +1,5 @@
 /**
- * Exa web search and page fetch over one New API deployment.
+ * Exa web search and page fetch against NearToken.
  *
  * The site serves Exa's own API at `/v1/exa/<endpoint>`: the request body is
  * Exa's payload unchanged and the answer is Exa's answer, so this module only
@@ -286,7 +286,7 @@ function urlOf(raw: Record<string, unknown>): string | undefined {
 }
 
 /**
- * Ask one New API deployment to search the web through Exa.
+ * Ask NearToken to search the web through Exa.
  *
  * One call is one billed search: the site prices it by the search depth and the
  * result count the body asks for, so the arguments decide the price before the

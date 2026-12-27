@@ -1,15 +1,14 @@
 /**
- * The NearToken LLM adapter: one provider route over a New API deployment,
+ * The NearToken LLM adapter: one provider route for NearToken,
  * whose model catalog is the (group, model) expansion of the pricing endpoint.
  *
  * Catalog model ids are `"<group>::<model>"`; the adapter decodes them at
  * dispatch and sends the bare model name in the request body.
  *
- * The group itself travels in the `x-neartoken-group` request header as the
- * site's own ASCII reference (`"#7"`), never as the group name: a name is
+ * The group itself travels in the `x-neartoken-group` request header as
+ * NearToken's own ASCII reference (`"#7"`), never as the group name: a name is
  * display text, and its non-latin1 characters are not a legal HTTP header
- * value. A group the site published no reference for sends no header at all
- * and routes by the token's own group (see HANDOFF).
+ * value.
  *
  * The wire is chosen per model (see `protocol-router.ts`): Claude goes to the
  * messages API, Gemini to generateContent, GPT to the Responses API, and the
@@ -24,7 +23,7 @@ import type { NearTokenRoute } from './pricing.ts'
 import {
   contextWindowOf, defaultReasoningLevel, inputModalitiesOf, maxTokensOf, reasoningLevels,
 } from './model-caps.ts'
-import { displayModelName, foldRoutes, groupLabel, groupRatioLabel, resolveOffering } from './chat-select.ts'
+import { displayModelName, foldRoutes, groupLabel, groupRatioLabel, resolvePreferredOffering } from './chat-select.ts'
 import type { GroupChoice } from './chat-select.ts'
 import type { NearTokenSessionPreferences } from './session-preference.ts'
 import { effortLabel, modelDescription } from './model-labels.ts'
@@ -167,6 +166,11 @@ export interface NearTokenDeps {
    * offering, which is what a fresh profile wants anyway.
    */
   groups?: () => NearTokenSessionPreferences | undefined
+  /**
+   * Saved preferred group reference (`"#3"`) keyed by bare model id, used when
+   * the session (and its ancestors) has no matching choice for that model.
+   */
+  preferredGroups?: () => Readonly<Record<string, string>> | undefined
   /**
    * The service tier each GPT conversation asks for, when this composition
    * keeps them. Undefined sends no `service_tier` at all, which is what the
@@ -331,10 +335,16 @@ export class NearTokenAdapter extends LlmAdapter {
     await tierStore?.ensureLoaded()
     const storedTier = resolveLineageChoice(lineage, id => tierStore?.peek(id))
     const tierFields = isGptModel(model) && isServiceTier(storedTier) ? serviceTierFields(storedTier) : {}
-    // The offering this request routes to: the conversation's own choice by
-    // reference, then by name, and the catalog's first offering once that group
-    // is gone — the same order the menu and the caption state.
-    const route = resolveOffering(routes.filter(entry => entry.model === model), choice)?.route
+    // The offering this request routes to: an inline group id, then the
+    // conversation's own choice, then the user's saved model-level preferred
+    // ref, and finally the catalog's first offering — the same order the menu
+    // states.
+    const preferredRef = inlineGroup === undefined ? this.deps.preferredGroups?.()?.[model] : undefined
+    const route = resolvePreferredOffering(
+      routes.filter(entry => entry.model === model),
+      choice,
+      preferredRef,
+    )?.route
     const groupRef = route?.groupRef
     // What the site declared for this route wins over the model's family name,
     // and a route it declared stateful continues the turn it stored.

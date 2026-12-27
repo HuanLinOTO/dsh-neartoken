@@ -29,6 +29,8 @@ export interface Options {
     modelOverrides: Record<string, NearTokenModelOverride>;
     /** Model names kept visible in the model picker; empty shows every model. */
     enabledModels: Volatile<string[]>;
+    /** Preferred group reference (`"#3"`) keyed by bare model id. */
+    preferredGroups: Volatile<Record<string, string>>;
     /** Per-model meta overrides the settings page edits beside the whitelist. */
     modelMeta: Volatile<Record<string, NearTokenModelMeta>>;
     /** Longest edge, in pixels, one request image keeps. */
@@ -167,6 +169,13 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
      * without remounting it.
      */
     enabledModels: z<NoInfer<string[]>, NoInfer<string[]>, "volatile-defined">;
+    /**
+     * Saved preferred group reference (`"#3"`) keyed by bare model id.
+     * Reused when a new conversation selects that model or when the current
+     * conversation's group is not offered by it. Volatile, so picking a group
+     * persists to the profile patch without remounting the plugin.
+     */
+    preferredGroups: z<NoInfer<import("@deepseek-ai/cosmokit").Dict<string, string>>, NoInfer<import("@deepseek-ai/cosmokit").Dict<string, string>>, "volatile-defined">;
     /**
      * Per-model meta overrides the settings page edits beside the whitelist,
      * keyed by bare model name. Each member wins over the operator's
@@ -386,6 +395,13 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
      * without remounting it.
      */
     enabledModels: z<NoInfer<string[]>, NoInfer<string[]>, "volatile-defined">;
+    /**
+     * Saved preferred group reference (`"#3"`) keyed by bare model id.
+     * Reused when a new conversation selects that model or when the current
+     * conversation's group is not offered by it. Volatile, so picking a group
+     * persists to the profile patch without remounting the plugin.
+     */
+    preferredGroups: z<NoInfer<import("@deepseek-ai/cosmokit").Dict<string, string>>, NoInfer<import("@deepseek-ai/cosmokit").Dict<string, string>>, "volatile-defined">;
     /**
      * Per-model meta overrides the settings page edits beside the whitelist,
      * keyed by bare model name. Each member wins over the operator's

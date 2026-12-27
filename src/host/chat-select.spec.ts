@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 import type { NearTokenRoute } from './pricing.ts'
 import {
   bestVariant, displayModelName, effortFor, foldRoutes, groupBadges, groupLabel, groupName, groupRatioLabel,
-  modelRouteId, ratioOf, resolveOffering, splitRouteId, variantOf,
+  modelRouteId, ratioOf, resolveOffering, resolvePreferredOffering, splitRouteId, variantOf,
 } from './chat-select.ts'
 
 /**
@@ -121,6 +121,11 @@ describe('variantOf', () => {
     expect(variant.ratio).toBe(1)
     expect(variant.contextWindow).toBeUndefined()
     expect(variant.efforts).toEqual([])
+  })
+
+  it('carries groupRef when the route declares one', () => {
+    const variant = variantOf(route('[低价] Grok', 'grok-4.6', '分组倍率 0.4x', { groupRef: '#7' }))
+    expect(variant.groupRef).toBe('#7')
   })
 })
 
@@ -282,5 +287,41 @@ describe('resolveOffering', () => {
 
   it('answers nothing for a model offered nowhere', () => {
     expect(resolveOffering([], { value: 'default' })).toBeUndefined()
+  })
+})
+
+describe('resolvePreferredOffering', () => {
+  const flash: readonly NearTokenRoute[] = [
+    route('[低价] DeepSeek', 'deepseek-flash', '分组倍率 0.1x', { groupRef: '#16' }),
+    route('[Internal] DeepSeek Cyber', 'deepseek-flash', '分组倍率 0.2x', { groupRef: '#91' }),
+    route('[低价][满血] DeepSeek 1017', 'deepseek-flash', '分组倍率 0.4x', { groupRef: '#38' }),
+  ]
+
+  it('uses the model preferred ref when a new session has no choice', () => {
+    const match = resolvePreferredOffering(flash, undefined, '#38')
+    expect(match?.route.group).toBe('[低价][满血] DeepSeek 1017')
+    expect(match?.reason).toBe('preferred')
+  })
+
+  it('lets a matching session choice override the model preferred ref', () => {
+    const match = resolvePreferredOffering(flash, { value: 'old-name', ref: '#91' }, '#38')
+    expect(match?.route.group).toBe('[Internal] DeepSeek Cyber')
+    expect(match?.reason).toBe('ref')
+  })
+
+  it('falls back to the model preferred ref when the session choice belongs to another model', () => {
+    const match = resolvePreferredOffering(flash, { value: '[官key] Claude', ref: '#999' }, '#38')
+    expect(match?.route.group).toBe('[低价][满血] DeepSeek 1017')
+    expect(match?.reason).toBe('preferred')
+  })
+
+  it('falls back to the first offering when the preferred ref is no longer available', () => {
+    const match = resolvePreferredOffering(flash, undefined, '#404')
+    expect(match?.route.group).toBe('[低价] DeepSeek')
+    expect(match?.reason).toBe('first')
+  })
+
+  it('returns undefined when the model has no offerings', () => {
+    expect(resolvePreferredOffering([], undefined, '#38')).toBeUndefined()
   })
 })

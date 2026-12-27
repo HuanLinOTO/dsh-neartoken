@@ -86,7 +86,7 @@ interface Calls {
   /** Every anti-degradation write, in order. */
   readonly saveGuard: boolean[]
   /** Every group choice, in order. */
-  readonly saveGroup: { sessionId?: string; model: string; group: string }[]
+  readonly saveGroup: { sessionId?: string; model: string; group: string; remember?: boolean }[]
   /** Every panel the plugin asked the App to redraw. */
   readonly refresh: string[]
 }
@@ -115,6 +115,7 @@ function harness(options: {
   failure?: Error
   link?: Partial<NearTokenLinkState>
   guard?: boolean
+  preferredGroups?: Readonly<Record<string, string>>
   selectModel?: DshGoDeps['selectModel']
 } = {}): Harness {
   const calls: Calls = { selectModel: [], saveLink: [], saveGuard: [], saveGroup: [], refresh: [] }
@@ -169,8 +170,13 @@ function harness(options: {
       calls.saveGuard.push(enabled)
       state.guard = enabled
     },
-    saveGroup: async (sessionId, model, group) => {
-      calls.saveGroup.push({ ...sessionId === undefined ? {} : { sessionId }, model, group })
+    saveGroup: async (sessionId, model, group, remember) => {
+      calls.saveGroup.push({
+        ...sessionId === undefined ? {} : { sessionId },
+        model,
+        group,
+        ...remember === undefined ? {} : { remember },
+      })
     },
     selectModel: async (sessionId, selection) => {
       calls.selectModel.push({ ...sessionId === undefined ? {} : { sessionId }, ...selection })
@@ -180,6 +186,7 @@ function harness(options: {
       waiters.shift()?.()
     },
   }
+  if (options.preferredGroups !== undefined) deps.preferredGroups = () => options.preferredGroups!
   if (options.selectModel !== undefined) deps.selectModel = options.selectModel
   const panel = modelsPanel(deps)
   const nextRefresh = (): Promise<void> => new Promise((resolve) => { waiters.push(resolve) })
@@ -453,7 +460,7 @@ describe('modelsPanel: the two pickers', () => {
     // The group travels as its own write: the catalog lists a model once, so
     // the model id no longer carries it.
     await flush()
-    expect(h.calls.saveGroup).toEqual([{ model: 'claude-opus-5-c', group: '[低价] Grok' }])
+    expect(h.calls.saveGroup).toEqual([{ model: 'claude-opus-5-c', group: '[低价] Grok', remember: false }])
     expect(h.calls.selectModel).toEqual([{ model: 'claude-opus-5-c' }])
     expect(pushed(h.panel).vendor).toBe('claude')
     expect(valuesOf(pickerOf(render(h.panel), 'data.model'))).toEqual(['claude-opus-5-c'])
@@ -605,9 +612,30 @@ describe('modelsPanel: taps', () => {
     await h.open()
     tap(h.panel, 'group', {}, { bind: 'data.group', value: '[官key] GPT' })
     await flush()
-    expect(h.calls.saveGroup).toEqual([{ model: 'gpt-6-astra', group: '[官key] GPT' }])
+    expect(h.calls.saveGroup).toEqual([{ model: 'gpt-6-astra', group: '[官key] GPT', remember: true }])
     expect(h.calls.selectModel).toEqual([{ model: 'gpt-6-astra' }])
     expect(pushed(h.panel).model).toBe('gpt-6-astra')
+  })
+
+  it('selects the saved preferred group ref on open and when switching models, without overwriting on model switch', async () => {
+    const h = harness({
+      routes: [
+        route('[低价][备用] GPT Pro', 'gpt-6-astra', '分组倍率 0.5x', { groupRef: '#2' }),
+        route('[官key] GPT', 'gpt-6-astra', '分组倍率 1.5x', { groupRef: '#9' }),
+        route('[低价] Grok', 'claude-opus-5-c', '分组倍率 0.4x', { groupRef: '#1' }),
+        route('default', 'claude-opus-5-c', '分组倍率 1x', { groupRef: '#5' }),
+      ],
+      preferredGroups: { 'gpt-6-astra': '#9', 'claude-opus-5-c': '#5' },
+    })
+    await h.open()
+    expect(pushed(h.panel).group).toBe('[官key] GPT')
+    tap(h.panel, 'model', {}, { bind: 'data.model', value: 'claude-opus-5-c' })
+    await flush()
+    expect(pushed(h.panel).group).toBe('default')
+    expect(h.calls.saveGroup).toEqual([{ model: 'claude-opus-5-c', group: 'default', remember: false }])
+    tap(h.panel, 'group', {}, { bind: 'data.group', value: '[低价] Grok' })
+    await flush()
+    expect(h.calls.saveGroup[1]).toEqual({ model: 'claude-opus-5-c', group: '[低价] Grok', remember: true })
   })
 
   it('switches the effort of the model in use', async () => {

@@ -11,12 +11,12 @@ import { describe, expect, it } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
-  AUTHORIZE_PATH, GUARD_PATH, IMAGES_PATH, LINK_PATH, MODELS_PATH, OPEN_PATH, REFRESH_PATH, STATUS_PATH, TOPUP_PATH,
-  SERVICE_TIER_PATH, USAGE_PATH,
+  AUTHORIZE_PATH, GROUP_PATH, GUARD_PATH, IMAGES_PATH, LINK_PATH, MODELS_PATH, OPEN_PATH, REFRESH_PATH, STATUS_PATH,
+  SERVICE_TIER_PATH, TOPUP_PATH, USAGE_PATH,
 } from '../protocol.ts'
 import type {
-  NearTokenGuardState, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelsState,
-  NearTokenPrivacyState, NearTokenServiceTierPatch, NearTokenStatus, NearTokenUsageState,
+  NearTokenGroupPatch, NearTokenGuardState, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState,
+  NearTokenModelsState, NearTokenPrivacyState, NearTokenServiceTierPatch, NearTokenStatus, NearTokenUsageState,
 } from '../protocol.ts'
 import { registerNearTokenRoutes } from './routes.ts'
 import { NearTokenTopupError, type NearTokenTopupInfo } from './topup.ts'
@@ -112,6 +112,7 @@ function routesOver(deps: Partial<NearTokenRouteDeps> = {}): {
   imageSaves: unknown[]
   linkSaves: NearTokenLinkPatch[]
   guardSaves: boolean[]
+  groupSaves: NearTokenGroupPatch[]
   tierSaves: NearTokenServiceTierPatch[]
   opened: string[]
 } {
@@ -120,6 +121,7 @@ function routesOver(deps: Partial<NearTokenRouteDeps> = {}): {
   const imageSaves: unknown[] = []
   const linkSaves: NearTokenLinkPatch[] = []
   const guardSaves: boolean[] = []
+  const groupSaves: NearTokenGroupPatch[] = []
   const tierSaves: NearTokenServiceTierPatch[] = []
   const opened: string[] = []
   const ctx = {
@@ -145,7 +147,7 @@ function routesOver(deps: Partial<NearTokenRouteDeps> = {}): {
     guard: () => GUARD,
     saveGuard: async (enabled) => { guardSaves.push(enabled) },
   group: async (session, model) => ({ session, model, group: 'default', chosen: false, groups: ['default'], ratios: {} }),
-    saveGroup: async () => undefined,
+    saveGroup: async (patch) => { groupSaves.push(patch); return undefined },
     serviceTier: async (session, model) => ({ session, model, tier: 'default', chosen: false }),
     saveServiceTier: async (patch) => { tierSaves.push(patch); return undefined },
     privacy: () => PRIVACY,
@@ -162,6 +164,7 @@ function routesOver(deps: Partial<NearTokenRouteDeps> = {}): {
     imageSaves,
     linkSaves,
     guardSaves,
+    groupSaves,
     tierSaves,
     opened,
     async answer(path, req) {
@@ -927,5 +930,25 @@ describe('service tier route', () => {
     const post = { session: 's1', model: 'glm-5.3', tier: 'fast' }
     const { status } = await answer(SERVICE_TIER_PATH, request('POST', JSON.stringify(post)))
     expect(status).toBe(409)
+  })
+})
+
+describe('group route', () => {
+  it('forwards optional remember flag and omits it when absent', async () => {
+    const { answer, groupSaves } = routesOver()
+    const first = { session: 's1', model: 'gpt-5.2', group: 'vip' }
+    const second = { session: 's1', model: 'gpt-5.2', group: 'default', remember: false }
+    expect((await answer(GROUP_PATH, request('POST', JSON.stringify(first)))).status).toBe(200)
+    expect((await answer(GROUP_PATH, request('POST', JSON.stringify(second)))).status).toBe(200)
+    expect(groupSaves).toEqual([first, second])
+  })
+
+  it('rejects a non-boolean remember field', async () => {
+    const { answer, groupSaves } = routesOver()
+    const post = { session: 's1', model: 'gpt-5.2', group: 'vip', remember: 'no' }
+    const { status, body } = await answer(GROUP_PATH, request('POST', JSON.stringify(post)))
+    expect(status).toBe(400)
+    expect(JSON.parse(body).message).toBe('remember 必须是布尔值')
+    expect(groupSaves).toEqual([])
   })
 })

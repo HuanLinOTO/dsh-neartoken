@@ -723,3 +723,67 @@ describe('subagent preference inheritance', () => {
     expect(captured[1]?.body.service_tier).toBe('fast')
   })
 })
+
+describe('model-level preferred group routing', () => {
+  const routes: NearTokenRoute[] = [
+    ...expandRoutes(parsePricing({
+      data: [
+        { model_name: 'gpt-5.2', enable_groups: ['default', 'vip'] },
+        { model_name: 'claude-sonnet-4', enable_groups: ['default', 'claude-pro'] },
+      ],
+      group_refs: { default: '#1', vip: '#9', 'claude-pro': '#12' },
+    })),
+  ]
+
+  function createHarness(preferred: Record<string, string>) {
+    const groups = new NearTokenSessionPreferences({ home: () => undefined })
+    const adapter = new NearTokenAdapter({
+      routes: async () => routes,
+      enabled: () => [],
+      apiKey: async () => 'test-key',
+      baseURL: () => 'https://example.test',
+      defaultContextWindow: () => 200_000,
+      modelOverride: () => undefined,
+      attachments: () => undefined,
+      imagePolicy: () => DEFAULT_IMAGE_REQUEST_POLICY,
+      antiDegrade: () => false,
+      privacy: () => undefined,
+      groups: () => groups,
+      preferredGroups: () => preferred,
+    })
+    const captured: Array<Record<string, string>> = []
+    globalThis.fetch = (async (_input: unknown, init?: RequestInit) => {
+      captured.push((init?.headers ?? {}) as Record<string, string>)
+      return new Response('data: [DONE]\n\n', { status: 200 })
+    }) as typeof fetch
+    return { groups, adapter, captured }
+  }
+
+  it('routes a new session to the saved preferred ref for that model', async () => {
+    const { adapter, captured } = createHarness({ 'gpt-5.2': '#9' })
+    await dispatch(adapter, 'gpt-5.2', 'new-session')
+    expect(captured[0]?.['x-neartoken-group']).toBe('#9')
+  })
+
+  it('lets a matching session choice override the saved preferred ref, while inline group wins over both', async () => {
+    const { groups, adapter, captured } = createHarness({ 'gpt-5.2': '#9' })
+    await groups.set('sess-1', 'default', '#1')
+    await dispatch(adapter, 'gpt-5.2', 'sess-1')
+    await dispatch(adapter, 'vip::gpt-5.2', 'sess-1')
+    expect(captured[0]?.['x-neartoken-group']).toBe('#1')
+    expect(captured[1]?.['x-neartoken-group']).toBe('#9')
+  })
+
+  it('uses the target model preferred ref when switching models inside a session whose stored group does not apply', async () => {
+    const { groups, adapter, captured } = createHarness({ 'claude-sonnet-4': '#12' })
+    await groups.set('sess-1', 'vip', '#9')
+    await dispatch(adapter, 'claude-sonnet-4', 'sess-1')
+    expect(captured[0]?.['x-neartoken-group']).toBe('#12')
+  })
+
+  it('falls back to the catalog first offering when the saved preferred ref is gone', async () => {
+    const { adapter, captured } = createHarness({ 'gpt-5.2': '#999' })
+    await dispatch(adapter, 'gpt-5.2', 'new-session')
+    expect(captured[0]?.['x-neartoken-group']).toBe('#1')
+  })
+})

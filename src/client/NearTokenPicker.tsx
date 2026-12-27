@@ -80,7 +80,7 @@ function SessionPicker({ api, directory, locked, sessionId, shared, t }: Props) 
     const route = decodeRoute(model)
     async function readGroup() {
       if (route.group && route.model) {
-        await api.saveGroup({ session: sessionId, model: route.model, group: route.group })
+        await api.saveGroup({ session: sessionId, model: route.model, group: route.group, remember: false })
         const saved = directory.store.getSnapshot().current
         if (live && saved && saved.provider === provider?.id && saved.model === model) {
           const result = await directory.select({ ...saved, model: route.model })

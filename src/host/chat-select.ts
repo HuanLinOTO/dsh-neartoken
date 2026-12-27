@@ -33,6 +33,8 @@ export interface ChatVariant {
   readonly routeId: string
   /** The group's name, badge prefix included. */
   readonly group: string
+  /** NearToken's stable ASCII routing reference (`"#3"`), when present on the route. */
+  readonly groupRef?: string
   /** The group's multiplier read from the route description, when it states one. */
   readonly ratio?: number
   /** Context window this offering declares, in tokens. */
@@ -76,11 +78,21 @@ export interface GroupChoice {
 /** Why {@link resolveOffering} picked what it picked. */
 export type OfferingReason = 'ref' | 'group' | 'first'
 
+/** Why {@link resolvePreferredOffering} picked what it picked. */
+export type PreferredOfferingReason = OfferingReason | 'preferred'
+
 /** One resolved offering plus the rule that chose it. */
 export interface OfferingMatch {
   readonly route: NearTokenRoute
   /** `ref`/`group`: the choice itself; `tier`: its badge tier; `first`: catalog order. */
   readonly reason: OfferingReason
+}
+
+/** One resolved offering considering both the session choice and the model preference. */
+export interface PreferredOfferingMatch {
+  readonly route: NearTokenRoute
+  /** `ref`/`group`: session choice; `preferred`: saved model-level ref; `first`: catalog order. */
+  readonly reason: PreferredOfferingReason
 }
 
 /** One variant choice and the rule that made it. */
@@ -197,6 +209,7 @@ export function variantOf(route: NearTokenRoute): ChatVariant {
   return {
     routeId: modelRouteId(route.group, route.model),
     group: route.group,
+    ...route.groupRef === undefined ? {} : { groupRef: route.groupRef },
     ...ratio === undefined ? {} : { ratio },
     ...route.contextWindow === undefined ? {} : { contextWindow: route.contextWindow },
     ...route.maxTokens === undefined ? {} : { maxTokens: route.maxTokens },
@@ -320,6 +333,38 @@ export function resolveOffering(
   // menu states and the caption describes (see stableCatalogOrder), so a
   // conversation falls to the first group that is still on sale rather than to
   // a guess at what its old group's tier used to mean.
+  return { route: first, reason: 'first' }
+}
+
+/**
+ * Resolve one model's offering from the session's choice, then the user's
+ * saved model-level preferred group reference, then catalog order.
+ *
+ * The session choice is tried first against this model's offerings (rather
+ * than merely checking whether the session stored anything), so switching an
+ * existing conversation to another model whose offerings lack the old
+ * session's group still picks the new model's saved preference instead of
+ * dropping to the catalog's first row.
+ * @param offerings - every offering of one model, in catalog order.
+ * @param sessionChoice - the conversation's stored choice, if it made one.
+ * @param preferredRef - the user's saved group reference (`"#3"`) for this model.
+ * @returns the resolved offering and rule, or undefined for no offerings.
+ */
+export function resolvePreferredOffering(
+  offerings: readonly NearTokenRoute[],
+  sessionChoice: GroupChoice | undefined,
+  preferredRef: string | undefined,
+): PreferredOfferingMatch | undefined {
+  const first = offerings[0]
+  if (first === undefined) return undefined
+  if (sessionChoice !== undefined) {
+    const matched = resolveOffering(offerings, sessionChoice)
+    if (matched !== undefined && matched.reason !== 'first') return matched
+  }
+  if (preferredRef !== undefined && preferredRef !== '') {
+    const byPref = offerings.find(route => route.groupRef !== undefined && route.groupRef === preferredRef)
+    if (byPref !== undefined) return { route: byPref, reason: 'preferred' }
+  }
   return { route: first, reason: 'first' }
 }
 /** Vendor spellings the picker keeps verbatim instead of capitalizing the first letter. */

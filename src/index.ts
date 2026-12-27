@@ -1,8 +1,7 @@
 /**
- * Host loader entry for the NearToken provider plugin: a sign-in surface for one
- * New API deployment, the provider route that sign-in inserts, and the browser
- * half (src/client) that renders both the settings page and the grouped model
- * seat.
+ * Host loader entry for the NearToken provider plugin: a sign-in surface for
+ * NearToken, the provider route that sign-in inserts, and the browser half
+ * (src/client) that renders both the settings page and the grouped model seat.
  *
  * The route is inserted only while an API key is stored — see
  * {@link NearTokenProvider} — so a fresh install shows no NearToken models until
@@ -36,7 +35,7 @@ import { NearTokenSessionPreferences } from './host/session-preference.ts'
 import { NearTokenProvider } from './host/provider-mount.ts'
 import { decodeRoute } from './host/route-id.ts'
 import { groupOffers } from './host/model-labels.ts'
-import { resolveOffering } from './host/chat-select.ts'
+import { resolvePreferredOffering } from './host/chat-select.ts'
 import { DEFAULT_DIRECT_ENDPOINT, relayBaseURL as resolveRelayBaseURL } from './host/relay.ts'
 import { openInSystemBrowser } from './host/browser.ts'
 import type {
@@ -184,6 +183,8 @@ export interface Options {
   modelOverrides: Record<string, NearTokenModelOverride>
   /** Model names kept visible in the model picker; empty shows every model. */
   enabledModels: Volatile<string[]>
+  /** Preferred group reference (`"#3"`) keyed by bare model id. */
+  preferredGroups: Volatile<Record<string, string>>
   /** Per-model meta overrides the settings page edits beside the whitelist. */
   modelMeta: Volatile<Record<string, NearTokenModelMeta>>
   /** Longest edge, in pixels, one request image keeps. */
@@ -347,6 +348,16 @@ export const Config = z.object({
   enabledModels: z.array(z.string()).default([]).volatile().i18n(bilingual(
     'The model whitelist: the catalog models kept visible; empty advertises every model the site offers.',
     '白名单：保留可见的模型名，留空就是站点所有模型都显示',
+  )),
+  /**
+   * Saved preferred group reference (`"#3"`) keyed by bare model id.
+   * Reused when a new conversation selects that model or when the current
+   * conversation's group is not offered by it. Volatile, so picking a group
+   * persists to the profile patch without remounting the plugin.
+   */
+  preferredGroups: z.dict(z.string()).default({}).volatile().i18n(bilingual(
+    'Preferred group reference (e.g. "#3") keyed by bare model id, reused when a session has no matching choice.',
+    '模型偏好分组引用（如 "#3"），按裸模型名索引；新对话或当前会话无匹配分组时自动选中',
   )),
   /**
    * Per-model meta overrides the settings page edits beside the whitelist,
@@ -630,6 +641,7 @@ export function apply(ctx: Context, config: Options): void {
     antiDegrade: () => config.antiDegrade.get(),
     privacy: () => privacy,
     groups: () => preferences,
+    preferredGroups: () => config.preferredGroups.get(),
     serviceTiers: () => tiers,
     parentSession: parentSessionOf,
   })
@@ -702,6 +714,25 @@ export function apply(ctx: Context, config: Options): void {
     await settings.update(SETTINGS_NS, update)
   }
   /**
+   * Persist one model's preferred group reference (`"#3"`) in the profile config
+   * so future conversations selecting that model start on the user's choice.
+   * @param model - the bare model name.
+   * @param groupRef - NearToken's stable ASCII reference for the picked group.
+   */
+  const savePreferredGroup = async (model: string, groupRef: string | undefined): Promise<void> => {
+    if (groupRef === undefined || groupRef === '') return
+    const settings = ctx.get('settings') as WhitelistSettings | undefined
+    if (settings === undefined) {
+      ctx.logger.warn('neartoken: preferredGroups needs the settings service to persist')
+      return
+    }
+    const stored = config.preferredGroups.get()
+    if (stored[model] === groupRef) return
+    await settings.update(SETTINGS_NS, {
+      preferredGroups: { ...stored, [model]: groupRef },
+    })
+  }
+  /**
    * The group one conversation routes through, with every group the model
    * offers. The model menu draws its whole group level from this one answer,
    * and the request path reads the same store, so a menu never shows a group
@@ -714,25 +745,25 @@ export function apply(ctx: Context, config: Options): void {
     const bare = decodeRoute(model).model
     const offerings = (await provider.catalog()).filter(route => route.model === bare)
     const { groups, ratios } = groupOffers(offerings)
-    // The same rule the request path uses, so the group this page states is the
-    // group the next request reaches: the stored choice by reference, then by
-    // name, then the catalog's first offering once that group is gone.
+    // The same rule the request path uses: the session (or ancestor) choice,
+    // then the saved model-level preferred ref, then the catalog's first row.
     const stored = resolveLineageChoice(lineageOf(session), id => preferences.peekChoice(id))
-    const match = resolveOffering(offerings, stored)
+    const match = resolvePreferredOffering(offerings, stored, config.preferredGroups.get()[bare])
     return {
       session,
       model: bare,
       group: match?.route.group ?? '',
-      // The first offering answering is the fallback, not the choice: the row
+      // The first offering answering is the fallback, not a choice: the row
       // says so rather than claiming a group nobody picked.
-      chosen: stored !== undefined && match !== undefined && match.reason !== 'first',
+      chosen: match !== undefined && match.reason !== 'first',
       groups,
       ratios,
     }
   }
   /**
-   * Store one conversation's group choice.
-   * @param patch - the conversation, the model, and the group to route through.
+   * Store one conversation's group choice, and update the model's preferred ref
+   * unless this call is an automatic migration (`remember: false`).
+   * @param patch - the conversation, the model, the group, and whether to remember it.
    * @returns the refusal message, or nothing once the choice was stored.
    */
   const saveGroup = async (patch: NearTokenGroupPatch): Promise<{ readonly message: string } | undefined> => {
@@ -744,10 +775,11 @@ export function apply(ctx: Context, config: Options): void {
     if (picked === undefined) {
       return { message: `${patch.model} 没有「${patch.group}」这个分组` }
     }
-    // The reference rides along with the name: the site keeps it across a
+    // The reference rides along with the name: NearToken keeps it across a
     // rename, so a renamed group keeps this conversation instead of dropping it
     // onto whatever the catalog happens to list first.
     await preferences.set(patch.session, patch.group, picked.groupRef)
+    if (patch.remember !== false) await savePreferredGroup(bare, picked.groupRef)
     return undefined
   }
   /**
@@ -1072,7 +1104,8 @@ export function apply(ctx: Context, config: Options): void {
     saveLink,
     guard,
     saveGuard,
-    saveGroup: async (sessionId, model, group) => {
+    preferredGroups: () => config.preferredGroups.get(),
+    saveGroup: async (sessionId, model, group, remember = true) => {
       // The panel's groups come from the catalog it just drew, so the choice
       // needs no second validation here; a scope without a conversation
       // remembers nothing and still switches the model.
@@ -1082,6 +1115,7 @@ export function apply(ctx: Context, config: Options): void {
       // The reference rides along exactly as it does from the settings page: a
       // renamed group then keeps this conversation where the panel put it.
       await preferences.set(sessionId, group, picked?.groupRef)
+      if (remember) await savePreferredGroup(bare, picked?.groupRef)
     },
     selectModel: async (sessionId, selection) => {
       // A panel outside a conversation has no Session to change, and silently

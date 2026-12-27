@@ -8,10 +8,10 @@
  * else — and from the public `/api/pricing` otherwise. Both answer everything
  * the catalog dimension needs: the model list, each model's `enable_groups`, the `group_ratio`
  * multiplier table, the `group_refs` routing references, the declared
- * `supported_endpoint_types`, and — on a deployment that maintains them — the
- * `context_window` / `max_tokens` / `input_modalities` / `reasoning_levels`
- * facts, plus the per-group `client_endpoints` overrides of those last two
- * wire facts. Group names carry their own badge
+ * `supported_endpoint_types`, the `context_window` / `max_tokens` /
+ * `input_modalities` / `reasoning_levels` facts, plus the per-group
+ * `client_endpoints` overrides of those last two wire facts. Group names carry
+ * their own badge
  * prefix convention (`[低价][反重力] Claude`), which the browser half parses for
  * display; here they stay opaque strings.
  *
@@ -76,8 +76,7 @@ export interface NearTokenRoute {
     readonly group: string;
     /**
      * The group's routing reference (`"#3"`), sent as the dispatch header value.
-     * Absent when the site published no reference for this group, in which case
-     * the request carries no group intent at all.
+     * Present on NearToken payloads that publish a valid `#n` entry in `group_refs`.
      */
     readonly groupRef?: string;
     readonly model: string;
