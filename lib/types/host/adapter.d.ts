@@ -3,7 +3,7 @@ import type { GenerateOptions, LlmModelInfo, LlmResolvedModelInfo, StreamChunk }
 import type { NearTokenRoute } from './pricing.ts';
 import type { NearTokenSessionPreferences } from './session-preference.ts';
 /** The site declares audio input for some models; the harness vocabulary is merge-extensible. */
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
     interface ModelModalityMap {
         audio: 'audio';
     }

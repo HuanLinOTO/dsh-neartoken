@@ -30,7 +30,7 @@ import type { NearTokenSessionPreferences } from './session-preference.ts'
 import { effortLabel, modelDescription } from './model-labels.ts'
 
 /** The site declares audio input for some models; the harness vocabulary is merge-extensible. */
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
   interface ModelModalityMap {
     audio: 'audio'
   }
