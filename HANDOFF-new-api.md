@@ -218,7 +218,7 @@ Authorization: Bearer <access_token>
 1. `context_window`：该模型**请求 + 响应**合计的上下文窗口，单位 token，正整数。
 2. `max_tokens`：该模型单次响应的最大输出 token，单位 token，正整数。
 3. `input_modalities`：该模型接受的输入类型，取值只允许 `text` / `image`；空数组等同于未维护，整个字段省略。
-4. `reasoning_levels`：该模型可选的思考档位，取值为客户端自己的线缆词表 —— `minimal` / `low` / `medium` / `high` / `xhigh` / `max`，按展示顺序排列；空数组等同于未维护，整个字段省略。
+4. `reasoning_levels`：该模型可选的思考档位，取值为客户端自己的线缆词表 —— `disabled` / `minimal` / `low` / `medium` / `high` / `xhigh` / `max`，按展示顺序排列；空数组等同于未维护，整个字段省略。
 5. **未维护就不出现**：数值为 0、列表为空数组或缺省时整个字段省略。客户端必须容忍缺失（走自己的兜底值），不得把 0 当成有效容量。
 6. 这四个字段都由管理员在 New API 管理后台按模型维护，属于运营数据而非代码；渠道换代只需改值或勾选，不需要发客户端版本。
 7. 老客户端忽略未知字段，新客户端容忍字段缺失 —— 双向兼容，不需要版本协商。

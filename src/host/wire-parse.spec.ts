@@ -905,6 +905,15 @@ describe('session affinity key', () => {
     expect(body.include).toEqual(['reasoning.encrypted_content'])
   })
 
+  it('omits summary and encrypted reasoning include when reasoning effort is disabled', () => {
+    const body = serializeResponses(
+      { ...request(), reasoningEffort: 'disabled' as GenerateOptions['reasoningEffort'] },
+      'gpt-6.3-astra',
+    )
+    expect(body.reasoning).toEqual({ effort: 'disabled' })
+    expect(body.include).toBeUndefined()
+  })
+
   it('presents the session to the chat wire too', () => {
     expect(serializeChat(inSession('sess-1'), 'grok-4.6').prompt_cache_key).toBe('sess-1')
   })

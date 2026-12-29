@@ -119,6 +119,7 @@ describe('defaultReasoningLevel', () => {
 
 describe('reasoningLevelLabel', () => {
   it('capitalizes a level the label table does not name', () => {
+    expect(reasoningLevelLabel('disabled')).toBe('Disabled')
     expect(reasoningLevelLabel('xhigh')).toBe('XHigh')
     expect(reasoningLevelLabel('medium')).toBe('Medium')
   })

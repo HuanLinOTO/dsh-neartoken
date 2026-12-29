@@ -1,4 +1,4 @@
-import type { BeginAuthorizationOutcome, NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardState, NearTokenImagesPatch, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenSpotlightPatch, NearTokenSpotlightProbeResult, NearTokenSpotlightState, NearTokenStatus, NearTokenTopupInfo, NearTokenUsageRange, NearTokenUsageState, NearTokenServiceTierPatch, NearTokenServiceTierState, SpotlightTrace, SpotlightTracesResponse } from '../protocol.ts';
+import type { BeginAuthorizationOutcome, BillingQuery, BillingState, NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardState, NearTokenImagesPatch, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenSpotlightPatch, NearTokenSpotlightProbeResult, NearTokenSpotlightState, NearTokenStatus, NearTokenTopupInfo, NearTokenUsageRange, NearTokenUsageState, NearTokenServiceTierPatch, NearTokenServiceTierState, SpotlightTrace, SpotlightTracesResponse } from '../protocol.ts';
 /**
  * A top-up call the Host refused, carrying its stable code so the page can tell
  * "this key is not a device key, reconnect" from "the site said no".
@@ -81,6 +81,8 @@ export interface NearTokenApi {
         readonly version?: number;
         readonly afterSeq?: number;
     }): Promise<SpotlightTracesResponse>;
+    /** Read one session's billing summary and optional call breakdown. */
+    billing(query: BillingQuery): Promise<BillingState>;
     /** Read the long-connection switch, the custom endpoint, and the origins they choose between. */
     link(): Promise<NearTokenLinkState>;
     /**

@@ -46,6 +46,7 @@ const CHAT_ENDPOINTS: ReadonlySet<string> = new Set(['openai', 'openai-response'
 
 /** Display spelling of each level the site may declare. */
 const LEVEL_LABELS: Readonly<Record<string, string>> = {
+  disabled: 'Disabled',
   minimal: 'Minimal',
   low: 'Low',
   medium: 'Medium',

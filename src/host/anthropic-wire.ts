@@ -392,7 +392,9 @@ export function serializeRequest(
   // keeps the session's cache on one upstream account.
   const affinityKey = sessionKeyOf(options)
   if (affinityKey !== undefined) body.metadata = { user_id: affinityKey }
-  if (options.reasoningEffort !== undefined) {
+  if (options.reasoningEffort === 'disabled') {
+    body.thinking = { type: 'disabled' }
+  } else if (options.reasoningEffort !== undefined) {
     // `display` decides whether the block has any text at all: a Claude 5
     // generation omits the summary unless it is asked for, and streams a
     // thinking block whose content is empty with only its signature filled in.

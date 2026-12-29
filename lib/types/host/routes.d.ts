@@ -12,7 +12,7 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { type NearTokenTopupInfo, type NearTokenTopupOrder } from './topup.ts';
-import type { NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardState, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelMeta, NearTokenServiceTierPatch, NearTokenServiceTierState, NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenSpotlightPatch, NearTokenSpotlightProbeResult, NearTokenSpotlightState, NearTokenUsageRange, NearTokenUsageState, SpotlightDiagnostics, SpotlightTrace, SpotlightTraceSummary } from '../protocol.ts';
+import type { BillingQuery, BillingState, NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardState, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState, NearTokenModelMeta, NearTokenServiceTierPatch, NearTokenServiceTierState, NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenSpotlightPatch, NearTokenSpotlightProbeResult, NearTokenSpotlightState, NearTokenUsageRange, NearTokenUsageState, SpotlightDiagnostics, SpotlightTrace, SpotlightTraceSummary } from '../protocol.ts';
 import type { NearTokenAccount } from './account.ts';
 import type { JsonObject } from './new-api.ts';
 /** What the routes need from the plugin. */
@@ -122,6 +122,8 @@ export interface NearTokenRouteDeps {
         readonly diag: SpotlightDiagnostics;
     };
     spotlightTraceVersion?: (sessionId?: string) => number;
+    /** Per-session billing ledger reader for the composer dock. */
+    billing?: (query: BillingQuery) => Promise<BillingState>;
 }
 /**
  * @param ctx - a context that carries `webServer`.

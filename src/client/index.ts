@@ -42,6 +42,7 @@ import {
 } from './GroupLevel.tsx'
 import { IconSparkleRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { NearTokenPicker, type PickerInjected } from './NearTokenPicker.tsx'
+import { registerBillingDock } from './BillingDock.tsx'
 import { NearTokenSection, type NearTokenSectionInjected } from './NearTokenSection.tsx'
 export { SpotlightResultView, type SpotlightResultViewProps } from './SpotlightResultView.tsx'
 import { makeSpotlightSidebarPanel } from './SpotlightSidebarPanel.tsx'
@@ -191,6 +192,7 @@ export async function apply(ctx: ClientContext): Promise<void> {
 
   const shared = await loadSharedPicker()
   ctx.inject(['slots', 'modelDirectories'], (scope: ClientContext) => {
+    registerBillingDock(scope, api, t)
     if (shared === undefined) registerMenuLevel(scope, api)
     else registerSharedSeat(scope, api, shared)
   })

@@ -19,6 +19,7 @@
  */
 import type { ImageMediaType } from '@deepseek-ai/dsh-attachment';
 import type { NearTokenRoute } from './pricing.ts';
+import type { SessionBilling } from './session-billing.ts';
 /** How one image model is asked for a picture. */
 export type ImageChannel = 'images' | 'genai' | 'chat';
 /**
@@ -87,6 +88,8 @@ export interface NearTokenImageDeps {
     };
     /** HTTP carrier; defaults to the process's own fetch. */
     fetch?: typeof fetch;
+    /** Optional per-session billing ledger. */
+    billing?: () => SessionBilling | undefined;
 }
 /** One generated picture, with the route that drew it. */
 export interface NearTokenGeneratedImage {
@@ -123,6 +126,8 @@ export declare class NearTokenImageClient {
         readonly background?: string;
         /** Reference pictures, in the order the caller gave them. */
         readonly images?: readonly ImagePayload[];
+        /** Optional owning session id for billing ledger attribution. */
+        readonly sessionId?: string;
         readonly signal?: AbortSignal;
     }): Promise<NearTokenGeneratedImage>;
     /**

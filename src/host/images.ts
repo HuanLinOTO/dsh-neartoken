@@ -22,6 +22,7 @@ import { attributionHeaders } from '@deepseek-ai/dsh-llm'
 import { clientHeaders } from '../client-identity.ts'
 import type { NearTokenRoute } from './pricing.ts'
 import { postJson } from './request-body.ts'
+import type { SessionBilling } from './session-billing.ts'
 
 /** Model names that generate pictures on this kind of site, in or out of the catalog's endpoint list. */
 const IMAGE_NAME = /image|imagine|nano-banana|imagen|flux|seedream|dall-?e|midjourney|recraft|ideogram/i
@@ -287,6 +288,8 @@ export interface NearTokenImageDeps {
   poll?: () => { readonly firstMs: number; readonly maxMs: number }
   /** HTTP carrier; defaults to the process's own fetch. */
   fetch?: typeof fetch
+  /** Optional per-session billing ledger. */
+  billing?: () => SessionBilling | undefined
 }
 
 /** One generated picture, with the route that drew it. */
@@ -312,6 +315,7 @@ interface ImageAttempt {
   readonly signal: AbortSignal
   readonly send: typeof fetch
   readonly timeoutMs: number
+  readonly sessionId?: string
 }
 /**
  * Ask the site for one picture and return its bytes.
@@ -341,6 +345,8 @@ export class NearTokenImageClient {
     readonly background?: string
     /** Reference pictures, in the order the caller gave them. */
     readonly images?: readonly ImagePayload[]
+    /** Optional owning session id for billing ledger attribution. */
+    readonly sessionId?: string
     readonly signal?: AbortSignal
   }): Promise<NearTokenGeneratedImage> {
     const route = (await this.deps.routes())
@@ -524,7 +530,15 @@ export class NearTokenImageClient {
       signal: request.signal,
     })
     if (!response.ok) throw await this.refusal(request, response)
-    return extractImageReply(await response.json())
+    const billing = this.deps.billing?.()
+    const settle = request.sessionId !== undefined && billing !== undefined
+      ? await billing.received(request.sessionId, request.model, response.headers, request.key)
+      : undefined
+    try {
+      return extractImageReply(await response.json())
+    } finally {
+      settle?.()
+    }
   }
 
   /**
@@ -550,10 +564,18 @@ export class NearTokenImageClient {
       return this.imagesReply(request, pictures)
     }
     if (!response.ok) throw await this.refusal(request, response)
-    const body: unknown = await response.json()
-    const taskId = taskIdOf(body)
-    if (taskId === undefined) return extractImageReply(body)
-    return this.settleTask(request, taskId)
+    const billing = this.deps.billing?.()
+    const settle = request.sessionId !== undefined && billing !== undefined
+      ? await billing.received(request.sessionId, request.model, response.headers, request.key)
+      : undefined
+    try {
+      const body: unknown = await response.json()
+      const taskId = taskIdOf(body)
+      if (taskId === undefined) return extractImageReply(body)
+      return this.settleTask(request, taskId)
+    } finally {
+      settle?.()
+    }
   }
 
   /**
@@ -581,12 +603,20 @@ export class NearTokenImageClient {
       return this.syncImagesReply(request, pictures)
     }
     if (!submitted.ok) throw await this.refusal(request, submitted)
-    const body: unknown = await submitted.json()
-    const taskId = taskIdOf(body)
-    // Nothing claims the model as a task, so the site answered the picture
-    // synchronously on this same endpoint.
-    if (taskId === undefined) return extractImageReply(body)
-    return this.settleTask(request, taskId)
+    const billing = this.deps.billing?.()
+    const settle = request.sessionId !== undefined && billing !== undefined
+      ? await billing.received(request.sessionId, request.model, submitted.headers, request.key)
+      : undefined
+    try {
+      const body: unknown = await submitted.json()
+      const taskId = taskIdOf(body)
+      // Nothing claims the model as a task, so the site answered the picture
+      // synchronously on this same endpoint.
+      if (taskId === undefined) return extractImageReply(body)
+      return this.settleTask(request, taskId)
+    } finally {
+      settle?.()
+    }
   }
 
   /**
@@ -602,7 +632,15 @@ export class NearTokenImageClient {
       signal: request.signal,
     })
     if (!response.ok) throw await this.refusal(request, response)
-    return extractImageReply(await response.json())
+    const billing = this.deps.billing?.()
+    const settle = request.sessionId !== undefined && billing !== undefined
+      ? await billing.received(request.sessionId, request.model, response.headers, request.key)
+      : undefined
+    try {
+      return extractImageReply(await response.json())
+    } finally {
+      settle?.()
+    }
   }
 
   /**

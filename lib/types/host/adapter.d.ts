@@ -8,6 +8,7 @@ declare module '@deepseek-ai/dsh-llm/types' {
         audio: 'audio';
     }
 }
+import type { SessionBilling } from './session-billing.ts';
 import type { ImageRequestPolicy } from './wire-images.ts';
 import type { ImageSource } from './wire-images.ts';
 import type { PrivacyService } from './privacy/service.ts';
@@ -53,6 +54,8 @@ export interface NearTokenDeps {
     imagePolicy: () => ImageRequestPolicy;
     /** Whether the anti-degradation switch is on; a Gemini-4 body is then rewritten in Chinese. */
     antiDegrade: () => boolean;
+    /** Optional per-session billing ledger. */
+    billing?: () => SessionBilling | undefined;
     /**
      * The privacy feature, when this composition has one: it masks the private
      * spans of a request body before the body leaves, and puts the values back in

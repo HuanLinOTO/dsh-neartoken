@@ -648,3 +648,49 @@ export interface SpotlightTracesResponse {
 export declare const SPOTLIGHT_PATH = "/neartoken/spotlight";
 export declare const SPOTLIGHT_PROBE_PATH = "/neartoken/spotlight/probe";
 export declare const SPOTLIGHT_TRACE_PATH = "/neartoken/spotlight/trace";
+/** Per-session billing ledger read by the composer dock control. */
+export declare const BILLING_PATH = "/neartoken/billing";
+/** Request payload or query for reading one session's billing summary. */
+export interface BillingQuery {
+    readonly sessionId: string;
+    readonly model: string;
+    /** 'open' re-queries unsettled entries with a request id; 'update' returns details without re-querying. */
+    readonly billing?: 'open' | 'update';
+}
+/** One recorded model or image request in a session bill. */
+export interface BillingCall {
+    readonly time: number;
+    readonly model: string;
+    readonly pending: boolean;
+    readonly cost?: string;
+    /** Pre-multiplier cost formatted in the same currency, shown with strikethrough. */
+    readonly originalCost?: string;
+    readonly group?: string;
+    readonly groupRatio?: number;
+    /** Time to first token in seconds, when reported by the gateway. */
+    readonly ttftSec?: number;
+    /** Output throughput in tokens per second, when available. */
+    readonly tps?: number;
+}
+/** Calls grouped under one conversation turn (or `undefined` when untagged). */
+export interface BillingTurn {
+    readonly turn?: number;
+    readonly cost?: string;
+    readonly calls: readonly BillingCall[];
+}
+/** Detailed ledger snapshot shown inside the composer billing popover. */
+export interface SessionBill {
+    readonly since?: number;
+    readonly count: number;
+    readonly settled: number;
+    readonly total?: string;
+    readonly turns: readonly BillingTurn[];
+}
+/** Response shape for `POST /neartoken/billing`. */
+export interface BillingState {
+    readonly pending: boolean;
+    readonly settling: boolean;
+    readonly cost?: string;
+    readonly balance?: string;
+    readonly billing?: SessionBill;
+}

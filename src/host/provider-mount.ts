@@ -12,6 +12,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { AdapterRegistrationHandle, DirectoryRegistrationHandle } from '@deepseek-ai/dsh-llm'
 import { NearTokenAdapter } from './adapter.ts'
 import type { NearTokenModelOverride } from './adapter.ts'
+import type { SessionBilling } from './session-billing.ts'
 import type { ParentSessionLookup } from './session-key.ts'
 import type { NearTokenSessionPreferences } from './session-preference.ts'
 import type { PrivacyService } from './privacy/service.ts'
@@ -47,6 +48,8 @@ export interface NearTokenProviderDeps {
   imagePolicy: () => ImageRequestPolicy
   /** Whether the anti-degradation switch is on; a Gemini-4 body is then rewritten in Chinese. */
   antiDegrade: () => boolean
+  /** Optional per-session billing ledger. */
+  billing?: () => SessionBilling | undefined
   /** The privacy feature that masks a request body, when the composition mounts one. */
   privacy: () => PrivacyService | undefined
   /** The group each conversation routes through, when the composition keeps them. */
@@ -121,6 +124,7 @@ export class NearTokenProvider {
       attachments: this.deps.attachments,
       imagePolicy: this.deps.imagePolicy,
       antiDegrade: this.deps.antiDegrade,
+      billing: this.deps.billing,
       privacy: this.deps.privacy,
       groups: this.deps.groups,
       preferredGroups: this.deps.preferredGroups,

@@ -34,6 +34,10 @@ export declare class NearTokenAccount {
     private error;
     /** Cached `/api/status` currency facts. */
     private currency;
+    /** Most recent balance reported by a per-request receipt. */
+    private latestBalance;
+    /** Incremented on credential changes to ignore stale receipt responses. */
+    private generation;
     /**
      * @param ctx - the owning plugin context, for the credentials service.
      * @param site - site root and the API key reference.
@@ -45,6 +49,24 @@ export declare class NearTokenAccount {
      * @returns true when the credential resolves to a non-empty value.
      */
     configured(): Promise<boolean>;
+    /** Read the stored relay API key, or undefined when disconnected. */
+    storedKey(): Promise<string | undefined>;
+    /** Latest known account balance string (prefers live receipt updates). */
+    get balance(): string | undefined;
+    /** Format one raw quota amount with four decimal places for per-request billing. */
+    formatCost(quota: number | undefined): string | undefined;
+    /**
+     * Fetch one request's settled usage receipt from `/api/usage/token/request/:requestId`.
+     * Also refreshes {@link balance} when the site includes `user_quota`.
+     */
+    receipt(key: string, requestId: string): Promise<{
+        readonly quota: number;
+        readonly group?: string;
+        readonly groupRatio?: number;
+        readonly frtMs?: number;
+        readonly completionTokens?: number;
+        readonly useTime?: number;
+    } | undefined>;
     /**
      * Read the site's top-up offer with the stored key.
      *

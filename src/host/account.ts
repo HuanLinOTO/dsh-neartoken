@@ -234,6 +234,10 @@ export class NearTokenAccount {
   private error: string | undefined
   /** Cached `/api/status` currency facts. */
   private currency: { readonly at: number; readonly info: CurrencyInfo } | undefined
+  /** Most recent balance reported by a per-request receipt. */
+  private latestBalance: string | undefined
+  /** Incremented on credential changes to ignore stale receipt responses. */
+  private generation = 0
 
   /**
    * @param ctx - the owning plugin context, for the credentials service.
@@ -254,6 +258,73 @@ export class NearTokenAccount {
    */
   async configured(): Promise<boolean> {
     return await this.read(this.site.apiKeyRef()) !== undefined
+  }
+
+  /** Read the stored relay API key, or undefined when disconnected. */
+  async storedKey(): Promise<string | undefined> {
+    return await this.read(this.site.apiKeyRef())
+  }
+
+  /** Latest known account balance string (prefers live receipt updates). */
+  get balance(): string | undefined {
+    return this.latestBalance ?? this.summary?.balance
+  }
+
+  /** Format one raw quota amount with four decimal places for per-request billing. */
+  formatCost(quota: number | undefined): string | undefined {
+    if (quota === undefined) return undefined
+    const info = this.currency?.info ?? { quotaPerUnit: 1, rate: 1, display: false }
+    if (info.quotaPerUnit <= 0) return `${quota.toLocaleString('en-US')} quota`
+    return `${moneySymbol(info)}${moneyValue(quota, info).toFixed(4)}`
+  }
+
+  /**
+   * Fetch one request's settled usage receipt from `/api/usage/token/request/:requestId`.
+   * Also refreshes {@link balance} when the site includes `user_quota`.
+   */
+  async receipt(key: string, requestId: string): Promise<{
+    readonly quota: number
+    readonly group?: string
+    readonly groupRatio?: number
+    readonly frtMs?: number
+    readonly completionTokens?: number
+    readonly useTime?: number
+  } | undefined> {
+    const generation = this.generation
+    try {
+      const body = await callNewApiBody({
+        baseURL: this.site.baseURL(),
+        path: `/api/usage/token/request/${encodeURIComponent(requestId)}`,
+        method: 'GET',
+        sessionToken: key,
+      })
+      if (generation !== this.generation || body.success !== true) return undefined
+      const data = asObject(body.data)
+      const info = await this.currencyInfo().catch(() => undefined)
+      if (generation !== this.generation) return undefined
+      const userQuota = asObject(data?.user_quota)
+      const remaining = num(userQuota?.total_available)
+      if (remaining !== undefined && info !== undefined) {
+        this.latestBalance = money(remaining, info)
+      }
+      const quota = num(data?.quota)
+      if (quota === undefined) return undefined
+      const group = text(data?.group)
+      const groupRatio = num(data?.group_ratio)
+      const frtMs = num(data?.frt_ms)
+      const completionTokens = num(data?.completion_tokens)
+      const useTime = num(data?.use_time)
+      return {
+        quota,
+        ...(group !== undefined ? { group } : {}),
+        ...(groupRatio !== undefined && groupRatio > 0 ? { groupRatio } : {}),
+        ...(frtMs !== undefined && frtMs > 0 ? { frtMs } : {}),
+        ...(completionTokens !== undefined && completionTokens > 0 ? { completionTokens } : {}),
+        ...(useTime !== undefined && useTime > 0 ? { useTime } : {}),
+      }
+    } catch {
+      return undefined
+    }
   }
 
   /**
@@ -476,6 +547,8 @@ export class NearTokenAccount {
     await this.forgetSummary()
     const key = await this.read(this.site.apiKeyRef())
     await this.clear(this.site.apiKeyRef())
+    this.generation += 1
+    this.latestBalance = undefined
     if (key !== undefined) {
       void this.client.revoke(key).catch(() => {
         // The site keeps a token it never heard about; the local credential is
@@ -532,6 +605,8 @@ export class NearTokenAccount {
   private async commit(attempt: Attempt, outcome: Extract<DevicePollOutcome, { status: 'granted' }>): Promise<void> {
     try {
       await this.write(this.site.apiKeyRef(), outcome.accessToken)
+      this.generation += 1
+      this.latestBalance = undefined
     } catch (error) {
       this.settle(attempt, messageOf(error))
       return

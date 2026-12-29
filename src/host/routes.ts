@@ -12,7 +12,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
-  AUTHORIZE_PATH, CANCEL_PATH, GROUP_PATH, GUARD_PATH, IMAGES_PATH, LINK_PATH, LOGOUT_PATH, MODELS_PATH, OPEN_PATH,
+  AUTHORIZE_PATH, BILLING_PATH, CANCEL_PATH, GROUP_PATH, GUARD_PATH, IMAGES_PATH, LINK_PATH, LOGOUT_PATH, MODELS_PATH, OPEN_PATH,
   PRIVACY_PATH,
   REFRESH_PATH, SERVICE_TIER_PATH, SPOTLIGHT_PATH, SPOTLIGHT_PROBE_PATH, SPOTLIGHT_TRACE_PATH, STATUS_PATH,
   TOPUP_PATH, USAGE_PATH, isEndpointAddress, isServiceTier, isSpotlightThinking,
@@ -21,6 +21,7 @@ import {
 import { NearTokenTopupError, type NearTokenTopupInfo, type NearTokenTopupOrder } from './topup.ts'
 import { normalizeAffiliateCode } from '../affiliate.ts'
 import type {
+  BillingQuery, BillingState,
   NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardState, NearTokenImagesState, NearTokenLinkPatch,
   NearTokenLinkState, NearTokenModelMeta, NearTokenServiceTierPatch, NearTokenServiceTierState,
   NearTokenModelsState, NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenSpotlightPatch,
@@ -144,6 +145,8 @@ export interface NearTokenRouteDeps {
     readonly diag: SpotlightDiagnostics
   }
   spotlightTraceVersion?: (sessionId?: string) => number
+  /** Per-session billing ledger reader for the composer dock. */
+  billing?: (query: BillingQuery) => Promise<BillingState>
 }
 
 /** The facts a trust check reads off one request. */
@@ -581,6 +584,27 @@ export function registerNearTokenRoutes(ctx: Context, deps: NearTokenRouteDeps):
     await deps.openInBrowser(deps.baseURL().replace(/\/$/, '') + order.payUrl)
     sendJson(res, 200, { ok: true, tradeNo: order.tradeNo })
   })
+
+  if (deps.billing !== undefined) {
+    const readBilling = deps.billing
+    mount(BILLING_PATH, async (req, res) => {
+      if (rejected(trust, req, res)) return
+      if (req.method !== 'POST') {
+        sendMethodNotAllowed(res, 'POST')
+        return
+      }
+      const body = await readJsonObject(req, res, MAX_BODY_BYTES)
+      if (body === undefined) return
+      const sessionId = typeof body.sessionId === 'string' && body.sessionId !== '' ? body.sessionId : undefined
+      const model = typeof body.model === 'string' ? body.model : ''
+      if (sessionId === undefined) {
+        sendJson(res, 400, { code: 'bad-request', message: 'sessionId is required' })
+        return
+      }
+      const billing = body.billing === 'open' || body.billing === 'update' ? body.billing : undefined
+      sendJson(res, 200, await readBilling({ sessionId, model, billing }))
+    })
+  }
 
   if (deps.spotlight !== undefined && deps.saveSpotlight !== undefined) {
     const getSpotlight = deps.spotlight

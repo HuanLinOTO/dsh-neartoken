@@ -110,8 +110,8 @@ describe('routeOrder', () => {
 
 describe('effortLabel', () => {
   it('spells every tier the site may declare in Chinese', () => {
-    expect(['minimal', 'low', 'medium', 'high', 'xhigh', 'max'].map(effortLabel))
-      .toEqual(['最低', '低', '中', '高', '很高', '最高'])
+    expect(['disabled', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].map(effortLabel))
+      .toEqual(['关闭', '最低', '低', '中', '高', '很高', '最高'])
   })
 
   it('keeps a tier it does not know exactly as the site spelled it', () => {

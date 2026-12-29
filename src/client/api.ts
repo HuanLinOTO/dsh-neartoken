@@ -5,13 +5,13 @@
  * @module
  */
 import {
-  AUTHORIZE_PATH, CANCEL_PATH, GROUP_PATH, GUARD_PATH, IMAGES_PATH, LINK_PATH, LOGOUT_PATH, MODELS_PATH, OPEN_PATH,
+  AUTHORIZE_PATH, BILLING_PATH, CANCEL_PATH, GROUP_PATH, GUARD_PATH, IMAGES_PATH, LINK_PATH, LOGOUT_PATH, MODELS_PATH, OPEN_PATH,
   PRIVACY_PATH, REFRESH_PATH, SERVICE_TIER_PATH, SPOTLIGHT_PATH, SPOTLIGHT_PROBE_PATH, SPOTLIGHT_TRACE_PATH,
   STATUS_PATH, TOPUP_PATH, USAGE_PATH,
 } from '../protocol.ts'
 import { adoptPrivacyState } from './privacy.ts'
 import type {
-  BeginAuthorizationOutcome, NearTokenAuthorizeRequest, NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardPatch,
+  BeginAuthorizationOutcome, BillingQuery, BillingState, NearTokenAuthorizeRequest, NearTokenGroupPatch, NearTokenGroupState, NearTokenGuardPatch,
   NearTokenGuardState, NearTokenImagesPatch, NearTokenImagesState, NearTokenLinkPatch, NearTokenLinkState,
   NearTokenModelsPatch, NearTokenModelsState,
   NearTokenPrivacyPatch, NearTokenPrivacyState, NearTokenSpotlightPatch, NearTokenSpotlightProbeResult,
@@ -118,6 +118,8 @@ export interface NearTokenApi {
     readonly version?: number
     readonly afterSeq?: number
   }): Promise<SpotlightTracesResponse>
+  /** Read one session's billing summary and optional call breakdown. */
+  billing(query: BillingQuery): Promise<BillingState>
   /** Read the long-connection switch, the custom endpoint, and the origins they choose between. */
   link(): Promise<NearTokenLinkState>
   /**
@@ -399,6 +401,13 @@ export function createNearTokenApi(fetcher: Fetch = (input, init) => fetch(input
         body: JSON.stringify(patch),
       })
       if (!response.ok) throw await failureOf(response)
+    },
+    async billing(query) {
+      return await jsonOf<BillingState>(await fetcher(BILLING_PATH, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(query),
+      }))
     },
   }
 }

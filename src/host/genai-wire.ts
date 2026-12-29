@@ -361,7 +361,7 @@ function usesCallIds(model: string): boolean {
  * @returns the config, or undefined when the model gets no thinking request.
  */
 function thinkingConfigOf(model: string, effort: string | undefined): Record<string, unknown> | undefined {
-  if (effort === undefined) return undefined
+  if (effort === undefined || effort === 'disabled') return undefined
   // Without includeThoughts the gateway never returns a thought part, so the
   // reasoning stream would stay empty even for a thinking model.
   // The level vocabulary starts at 'low'; 'minimal' is rejected upstream.

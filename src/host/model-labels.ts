@@ -53,6 +53,7 @@ export interface RouteCaption {
 
 /** Display name of each thinking-effort tier the site may declare. */
 const EFFORT_LABELS: Readonly<Record<string, string>> = {
+  disabled: '关闭',
   minimal: '最低',
   low: '低',
   medium: '中',

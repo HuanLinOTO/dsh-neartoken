@@ -275,8 +275,11 @@ function requestMembers(options: GenerateOptions): Record<string, unknown> {
   if (options.reasoningEffort !== undefined) {
     // concise rather than auto: auto lets the model pick, and on this site it
     // picks a summary that is a wall of headings with almost no prose, while
-    // concise streams the reasoning as text a reader can follow.
-    members.reasoning = { effort: options.reasoningEffort, summary: 'concise' }
+    // concise streams the reasoning as text a reader can follow. A disabled
+    // effort turns reasoning off, so requesting a summary makes no sense.
+    members.reasoning = options.reasoningEffort === 'disabled'
+      ? { effort: 'disabled' }
+      : { effort: options.reasoningEffort, summary: 'concise' }
   }
   return members
 }
@@ -372,7 +375,9 @@ export function serializeRequest(
     input: inputItems(options.messages, gate, images),
     stream: true,
     store: false,
-    ...options.reasoningEffort === undefined ? {} : { include: ['reasoning.encrypted_content'] },
+    ...options.reasoningEffort === undefined || options.reasoningEffort === 'disabled'
+      ? {}
+      : { include: ['reasoning.encrypted_content'] },
   }
   const affinityKey = sessionKeyOf(options)
   if (affinityKey !== undefined) body.prompt_cache_key = affinityKey

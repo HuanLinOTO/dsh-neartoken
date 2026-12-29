@@ -27,6 +27,7 @@ import { imageCatalog, NearTokenImageSettings, parseImagePatch } from './host/im
 import { registerGenerateImageTool } from './host/image-tool.ts'
 import { registerReadAudioTool } from './host/audio-tool.ts'
 import { NearTokenImageClient } from './host/images.ts'
+import { SessionBilling } from './host/session-billing.ts'
 import { PrivacyService } from './host/privacy/service.ts'
 import type { PrivacySettings } from './host/privacy/service.ts'
 import { PRIVACY_NOTICE } from './host/privacy/notice.ts'
@@ -616,6 +617,7 @@ export function apply(ctx: Context, config: Options): void {
     return header?.origin === 'subagent' ? header.parentSession : undefined
   }
   const lineageOf = (session: string): string[] => sessionLineageOf(session, parentSessionOf)
+  let billing: SessionBilling | undefined
   const provider = new NearTokenProvider(ctx, {
     provider: PROVIDER,
     displayName: DISPLAY_NAME,
@@ -639,6 +641,7 @@ export function apply(ctx: Context, config: Options): void {
     attachments: () => ctx.get('attachments') as ImageSource | undefined,
     imagePolicy: () => ({ maxEdge: config.imageMaxEdge, maxBytes: config.imageMaxBytes }),
     antiDegrade: () => config.antiDegrade.get(),
+    billing: () => billing,
     privacy: () => privacy,
     groups: () => preferences,
     preferredGroups: () => config.preferredGroups.get(),
@@ -662,6 +665,7 @@ export function apply(ctx: Context, config: Options): void {
     apiKey: resolveApiKey,
     routes: async () => await provider.fullCatalog(),
     timeoutMs: () => config.imageTimeoutMs,
+    billing: () => billing,
   })
   const imageSettings = new NearTokenImageSettings({
     stored: () => config.imageGeneration.get(),
@@ -1001,7 +1005,17 @@ export function apply(ctx: Context, config: Options): void {
   const account = new NearTokenAccount(ctx, {
     baseURL: () => config.baseURL,
     apiKeyRef: () => config.apiKeyEnv,
-  }, () => { provider.mount() })
+  }, () => {
+    billing?.reset()
+    provider.mount()
+  })
+  billing = new SessionBilling(ctx, {
+    baseURL: () => config.baseURL,
+    readKey: () => account.storedKey(),
+    fetchReceipt: (key, requestId) => account.receipt(key, requestId),
+    formatCost: quota => account.formatCost(quota),
+    balance: () => account.balance,
+  })
   // The card's money facts would otherwise freeze at the moment of
   // authorization: the wallet read keeps balance, spent quota, and the
   // per-group vouchers live while a key is stored.
@@ -1027,7 +1041,11 @@ export function apply(ctx: Context, config: Options): void {
   ctx.inject(['webServer'], (webCtx) => {
     registerNearTokenRoutes(webCtx, {
       account,
-      onDisconnect: () => { provider.unmount() },
+      onDisconnect: () => {
+        billing?.reset()
+        provider.unmount()
+      },
+      billing: (query) => billing.view(query),
       // The page cannot open the user's browser by itself: a window it opens
       // stays inside the shell hosting it (a desktop build opens another app
       // window, macOS may refuse outright). The Host is a process on the user's

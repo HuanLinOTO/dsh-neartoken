@@ -41,6 +41,7 @@ import { RESPONSES_STATELESS, wireFor } from './protocol-router.ts'
 import { decodeRoute } from './route-id.ts'
 import { postJson } from './request-body.ts'
 import { transportFailure } from './wire-error.ts'
+import type { SessionBilling } from './session-billing.ts'
 import { inlineImages } from './wire-images.ts'
 import type { ImageRequestPolicy } from './wire-images.ts'
 import type { ImageSource } from './wire-images.ts'
@@ -154,6 +155,8 @@ export interface NearTokenDeps {
   imagePolicy: () => ImageRequestPolicy
   /** Whether the anti-degradation switch is on; a Gemini-4 body is then rewritten in Chinese. */
   antiDegrade: () => boolean
+  /** Optional per-session billing ledger. */
+  billing?: () => SessionBilling | undefined
   /**
    * The privacy feature, when this composition has one: it masks the private
    * spans of a request body before the body leaves, and puts the values back in
@@ -413,6 +416,11 @@ export class NearTokenAdapter extends LlmAdapter {
         signal: options.signal,
       })
     }
+    const billing = this.deps.billing?.()
+    let settle: ((discard?: boolean) => void) | undefined
+    if (response.ok && sessionId !== undefined && billing !== undefined) {
+      settle = await billing.received(sessionId, model, response.headers, key)
+    }
     try {
       // The conversation travels with the stream because a wire that records
       // where its stored chain began needs the history that produced the turn.
@@ -429,6 +437,8 @@ export class NearTokenAdapter extends LlmAdapter {
       // "UNKNOWN" failure instead of waiting the connection out.
       if (error instanceof LlmError || options.signal?.aborted === true) throw error
       throw transportFailure(error)
+    } finally {
+      settle?.()
     }
   }
 }

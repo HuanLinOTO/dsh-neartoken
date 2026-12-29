@@ -220,6 +220,18 @@ export declare const zh: {
     'usage.unreachable': string;
     'usage.failed': string;
     'usage.empty': string;
+    'bill.title': string;
+    'bill.cost': string;
+    'bill.balance': string;
+    'bill.pending': string;
+    'bill.missing': string;
+    'bill.loading': string;
+    'bill.empty': string;
+    'bill.count': string;
+    'bill.settled': string;
+    'bill.turn': string;
+    'bill.other': string;
+    'bill.since': string;
 };
 /** The dictionary key union. */
 export type GroupKey = keyof typeof zh;
@@ -438,4 +450,16 @@ export declare const en: {
     'usage.unreachable': string;
     'usage.failed': string;
     'usage.empty': string;
+    'bill.title': string;
+    'bill.cost': string;
+    'bill.balance': string;
+    'bill.pending': string;
+    'bill.missing': string;
+    'bill.loading': string;
+    'bill.empty': string;
+    'bill.count': string;
+    'bill.settled': string;
+    'bill.turn': string;
+    'bill.other': string;
+    'bill.since': string;
 };
