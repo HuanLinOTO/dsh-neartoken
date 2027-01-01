@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
-import { SessionBilling, type BillingTable, type ReceiptRow } from './session-billing.ts'
+import { PROBE_RETRY_MS, SessionBilling, type BillingTable, type ReceiptRow } from './session-billing.ts'
 
 function makeContext(table?: BillingTable): Context {
   return {
@@ -130,65 +130,126 @@ describe('SessionBilling', () => {
     expect(viewAfter.billing?.count).toBe(0)
   })
 
-  it('retries unsettled entries when opened with billing="open"', async () => {
-    let available = false
+  it('never asks the site on its own: a view without a visible range makes no call', async () => {
+    const fetchReceipt = vi.fn(async () => undefined)
     const billing = new SessionBilling(makeContext(), {
       baseURL: () => 'https://neartoken.cc',
       readKey: async () => 'sk-test-1',
-      fetchReceipt: async () => (available ? { quota: 300 } : undefined),
+      fetchReceipt,
+      formatCost: quota => (quota === undefined ? undefined : `$${quota}`),
+      balance: () => undefined,
+      waits: [0],
+    })
+    const f = await billing.received('s1', 'gpt-5', new Headers({ 'x-oneapi-request-id': 'a' }), 'sk-test-1')
+    f()
+    await flush()
+    expect(fetchReceipt).toHaveBeenCalledTimes(1)
+
+    await billing.view({ sessionId: 's1', model: 'gpt-5', billing: 'update' })
+    await billing.view({ sessionId: 's1', model: 'gpt-5' })
+    await flush()
+    expect(fetchReceipt).toHaveBeenCalledTimes(1)
+  })
+
+  it('settles from a stream echo without calling the site', async () => {
+    const fetchReceipt = vi.fn(async () => undefined)
+    const noteRemaining = vi.fn()
+    const billing = new SessionBilling(makeContext(), {
+      baseURL: () => 'https://neartoken.cc',
+      readKey: async () => 'sk-test-1',
+      fetchReceipt,
+      formatCost: quota => (quota === undefined ? undefined : `$${quota}`),
+      balance: () => undefined,
+      noteRemaining,
+      waits: [0],
+    })
+    const f = await billing.received('s1', 'gpt-5', new Headers({ 'x-oneapi-request-id': 'echoed' }), 'sk-test-1')
+    f.usage({ quota: 321, group: '[AIS] Fast', groupRatio: 0.5, frtMs: 700, remaining: 9000 })
+    f()
+    await flush()
+
+    const state = await billing.view({ sessionId: 's1', model: 'gpt-5', billing: 'update' })
+    expect(fetchReceipt).not.toHaveBeenCalled()
+    expect(noteRemaining).toHaveBeenCalledWith(9000)
+    expect(state.cost).toBe('$321')
+    expect(state.billing?.turns[0]?.calls[0]).toMatchObject({ seq: 0, group: '[AIS] Fast', groupRatio: 0.5, ttftSec: 0.7 })
+
+    // A row the echo settled is not asked for again when it scrolls into view.
+    await billing.view({ sessionId: 's1', model: 'gpt-5', billing: 'update', visible: { from: 0, to: 0 } })
+    await flush()
+    expect(fetchReceipt).not.toHaveBeenCalled()
+  })
+
+  it('asks for an unsettled visible row once, then again only after the retry delay', async () => {
+    let available = false
+    const fetchReceipt = vi.fn(async () => (available ? { quota: 300 } : undefined))
+    const billing = new SessionBilling(makeContext(), {
+      baseURL: () => 'https://neartoken.cc',
+      readKey: async () => 'sk-test-1',
+      fetchReceipt,
       formatCost: quota => (quota === undefined ? undefined : `$${(quota / 1000).toFixed(4)}`),
       balance: () => undefined,
       waits: [0],
     })
-
     const f = await billing.received('s1', 'gpt-5', new Headers({ 'x-oneapi-request-id': 'late' }), 'sk-test-1')
     f()
     await flush()
+    expect(fetchReceipt).toHaveBeenCalledTimes(1)
 
-    let state = await billing.view({ sessionId: 's1', model: 'gpt-5', billing: 'update' })
-    expect(state.billing?.settled).toBe(0)
+    const visible = { from: 0, to: 5 }
+    await billing.view({ sessionId: 's1', model: 'gpt-5', billing: 'update', visible })
+    await flush()
+    expect(fetchReceipt).toHaveBeenCalledTimes(1)
 
     available = true
-    await billing.view({ sessionId: 's1', model: 'gpt-5', billing: 'open' })
-    await flush()
-
-    state = await billing.view({ sessionId: 's1', model: 'gpt-5', billing: 'update' })
+    const now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + PROBE_RETRY_MS + 1)
+    try {
+      await billing.view({ sessionId: 's1', model: 'gpt-5', billing: 'update', visible })
+      await flush()
+    } finally {
+      clock.mockRestore()
+    }
+    expect(fetchReceipt).toHaveBeenCalledTimes(2)
+    const state = await billing.view({ sessionId: 's1', model: 'gpt-5', billing: 'update' })
     expect(state.billing?.settled).toBe(1)
     expect(state.cost).toBe('$0.3000')
   })
 
-  it('backfills missing receipt metadata on billing="open" for legacy settled rows', async () => {
+  it('probes only the rows in the visible range, each legacy row once', async () => {
     const table = makeMemoryTable()
-    let enriched = false
-    const billing = new SessionBilling(makeContext(table), {
+    const rows: ReceiptRow[] = Array.from({ length: 10 }, (_, at) => ({
+      id: `legacy-${at}`, time: at, model: 'deepseek-flash', quota: 100,
+    }))
+    const fetchReceipt = vi.fn(async () => ({ quota: 100, group: '[AIS] Test', groupRatio: 0.2 }))
+    const deps = {
       baseURL: () => 'https://neartoken.cc',
       readKey: async () => 'sk-test-1',
-      fetchReceipt: async () => (enriched
-        ? { quota: 211, group: '[AIS] Test', groupRatio: 0.2, frtMs: 500, completionTokens: 100, useTime: 2 }
-        : { quota: 211 }),
-      formatCost: quota => (quota === undefined ? undefined : `$${(quota / 10000).toFixed(4)}`),
+      fetchReceipt,
+      formatCost: (quota: number | undefined) => (quota === undefined ? undefined : `$${quota}`),
       balance: () => undefined,
       waits: [0],
-    })
-
-    const f = await billing.received('s1', 'deepseek-flash', new Headers({ 'x-oneapi-request-id': 'legacy-meta' }), 'sk-test-1')
+    }
+    // Seed the table under the id a first ledger writes, then reopen it.
+    const seed = new SessionBilling(makeContext(table), deps)
+    const f = await seed.received('s1', 'deepseek-flash', new Headers({ 'x-oneapi-request-id': 'seed' }), 'sk-test-1')
+    f.usage({ quota: 1 })
     f()
     await flush()
+    const [ledgerId] = [...table.data.keys()]
+    table.data.set(ledgerId!, rows)
 
-    let state = await billing.view({ sessionId: 's1', model: 'deepseek-flash', billing: 'update' })
-    expect(state.billing?.turns[0]?.calls[0]?.originalCost).toBeUndefined()
-
-    enriched = true
-    await billing.view({ sessionId: 's1', model: 'deepseek-flash', billing: 'open' })
+    const billing = new SessionBilling(makeContext(table), deps)
+    await billing.view({ sessionId: 's1', model: 'deepseek-flash', billing: 'update', visible: { from: 2, to: 4 } })
     await flush()
+    expect(fetchReceipt).toHaveBeenCalledTimes(3)
 
-    state = await billing.view({ sessionId: 's1', model: 'deepseek-flash', billing: 'update' })
-    expect(state.billing?.turns[0]?.calls[0]).toMatchObject({
-      cost: '$0.0211',
-      originalCost: '$0.1055',
-      group: '[AIS] Test',
-      groupRatio: 0.2,
-      ttftSec: 0.5,
-    })
+    await billing.view({ sessionId: 's1', model: 'deepseek-flash', billing: 'update', visible: { from: 2, to: 6 } })
+    await flush()
+    expect(fetchReceipt).toHaveBeenCalledTimes(5)
+
+    const state = await billing.view({ sessionId: 's1', model: 'deepseek-flash', billing: 'update' })
+    const groups = state.billing?.turns.flatMap(turn => turn.calls).map(call => call.group)
+    expect(groups?.filter(group => group !== undefined)).toHaveLength(5)
   })
 })

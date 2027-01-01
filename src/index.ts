@@ -27,6 +27,7 @@ import { imageCatalog, NearTokenImageSettings, parseImagePatch } from './host/im
 import { registerGenerateImageTool } from './host/image-tool.ts'
 import { registerReadAudioTool } from './host/audio-tool.ts'
 import { NearTokenImageClient } from './host/images.ts'
+import { ReceiptBatcher } from './host/receipt-batcher.ts'
 import { SessionBilling } from './host/session-billing.ts'
 import { PrivacyService } from './host/privacy/service.ts'
 import type { PrivacySettings } from './host/privacy/service.ts'
@@ -1009,10 +1010,16 @@ export function apply(ctx: Context, config: Options): void {
     billing?.reset()
     provider.mount()
   })
+  // Receipt reads that fall close together leave as one batch request.
+  const receipts = new ReceiptBatcher({
+    batch: (key, ids) => account.receipts(key, ids),
+    single: (key, id) => account.receipt(key, id),
+  })
   billing = new SessionBilling(ctx, {
     baseURL: () => config.baseURL,
     readKey: () => account.storedKey(),
-    fetchReceipt: (key, requestId) => account.receipt(key, requestId),
+    fetchReceipt: (key, requestId) => receipts.request(key, requestId),
+    noteRemaining: remaining => { void account.noteRemaining(remaining) },
     formatCost: quota => account.formatCost(quota),
     balance: () => account.balance,
   })

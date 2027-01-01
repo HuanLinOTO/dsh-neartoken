@@ -601,8 +601,17 @@ export function registerNearTokenRoutes(ctx: Context, deps: NearTokenRouteDeps):
         sendJson(res, 400, { code: 'bad-request', message: 'sessionId is required' })
         return
       }
-      const billing = body.billing === 'open' || body.billing === 'update' ? body.billing : undefined
-      sendJson(res, 200, await readBilling({ sessionId, model, billing }))
+      // Older clients send 'open' to mean "show the details"; it is the same
+      // read now that only the visible rows are ever asked of the site.
+      const billing = body.billing === 'open' || body.billing === 'update' ? 'update' : undefined
+      const range = typeof body.visible === 'object' && body.visible !== null
+        ? body.visible as Record<string, unknown>
+        : undefined
+      const visible = typeof range?.from === 'number' && typeof range.to === 'number'
+        && Number.isFinite(range.from) && Number.isFinite(range.to)
+        ? { from: range.from, to: range.to }
+        : undefined
+      sendJson(res, 200, await readBilling({ sessionId, model, billing, ...(visible !== undefined ? { visible } : {}) }))
     })
   }
 

@@ -752,12 +752,19 @@ export const BILLING_PATH = '/neartoken/billing'
 export interface BillingQuery {
   readonly sessionId: string
   readonly model: string
-  /** 'open' re-queries unsettled entries with a request id; 'update' returns details without re-querying. */
-  readonly billing?: 'open' | 'update'
+  /** 'update' returns the per-call details along with the summary. */
+  readonly billing?: 'update'
+  /**
+   * The rows (`BillingCall.seq`, inclusive) the reader can see. Only these are
+   * asked of the site, and each at most once; without it the view never calls the site.
+   */
+  readonly visible?: { readonly from: number; readonly to: number }
 }
 
 /** One recorded model or image request in a session bill. */
 export interface BillingCall {
+  /** Position in the session's chronological call list, stable while the list only grows. */
+  readonly seq: number
   readonly time: number
   readonly model: string
   readonly pending: boolean

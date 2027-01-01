@@ -41,7 +41,8 @@ import { RESPONSES_STATELESS, wireFor } from './protocol-router.ts'
 import { decodeRoute } from './route-id.ts'
 import { postJson } from './request-body.ts'
 import { transportFailure } from './wire-error.ts'
-import type { SessionBilling } from './session-billing.ts'
+import type { ReceivedCall, SessionBilling } from './session-billing.ts'
+import { tapUsage } from './usage-tap.ts'
 import { inlineImages } from './wire-images.ts'
 import type { ImageRequestPolicy } from './wire-images.ts'
 import type { ImageSource } from './wire-images.ts'
@@ -417,16 +418,19 @@ export class NearTokenAdapter extends LlmAdapter {
       })
     }
     const billing = this.deps.billing?.()
-    let settle: ((discard?: boolean) => void) | undefined
+    let settle: ReceivedCall | undefined
     if (response.ok && sessionId !== undefined && billing !== undefined) {
       settle = await billing.received(sessionId, model, response.headers, key)
     }
+    // The site ends a streamed answer to this plugin with what it cost; reading
+    // it here settles the row without a second call to the site.
+    const answer = settle !== undefined ? tapUsage(response, settle.usage) : response
     try {
       // The conversation travels with the stream because a wire that records
       // where its stored chain began needs the history that produced the turn.
       // A masked request is answered in placeholders, so the same pass that
       // masked it puts the values back before the agent ever reads a chunk.
-      const chunks = attempt.parse(response, options.signal, options.messages)
+      const chunks = attempt.parse(answer, options.signal, options.messages)
       yield* (active === undefined ? chunks : active.restore(chunks))
     } catch (error) {
       // A body read that dies after a healthy start is the transport's own

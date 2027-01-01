@@ -2,6 +2,7 @@ import type { Context } from '@deepseek-ai/cordis';
 import type { BeginAuthorizationOutcome, NearTokenStatus, NearTokenUsageRange, NearTokenUsageState } from '../protocol.ts';
 import { type NearTokenTopupInfo, type NearTokenTopupOrder } from './topup.ts';
 import { type MoneyFormat } from './usage.ts';
+import type { ReceiptData } from './session-billing.ts';
 /**
  * How often the wallet facts are re-read while a key is stored. Five minutes
  * matches how stale the card's money numbers may look on an open settings page.
@@ -59,14 +60,22 @@ export declare class NearTokenAccount {
      * Fetch one request's settled usage receipt from `/api/usage/token/request/:requestId`.
      * Also refreshes {@link balance} when the site includes `user_quota`.
      */
-    receipt(key: string, requestId: string): Promise<{
-        readonly quota: number;
-        readonly group?: string;
-        readonly groupRatio?: number;
-        readonly frtMs?: number;
-        readonly completionTokens?: number;
-        readonly useTime?: number;
-    } | undefined>;
+    receipt(key: string, requestId: string): Promise<ReceiptData | undefined>;
+    /**
+     * Fetch the receipts of many requests with one `POST /api/usage/token/requests`.
+     * Ids the site has not settled yet are absent from the result. Also refreshes
+     * {@link balance} when the site includes `user_quota`.
+     * @returns the receipts by request id; `'unsupported'` when the site has no
+     *   batch endpoint (the caller then reads them one by one); `undefined` when the
+     *   site could not be reached.
+     */
+    receipts(key: string, requestIds: readonly string[]): Promise<ReadonlyMap<string, ReceiptData> | 'unsupported' | undefined>;
+    /**
+     * Take the balance a usage read or echo reports, in raw quota units.
+     * @param remaining - the site's `total_available`.
+     * @param generation - the credential generation the read belongs to; a newer one drops it.
+     */
+    noteRemaining(remaining: number | undefined, generation?: number): Promise<void>;
     /**
      * Read the site's top-up offer with the stored key.
      *

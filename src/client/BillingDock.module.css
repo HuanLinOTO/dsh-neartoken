@@ -288,3 +288,28 @@
   margin-top: 6px;
   border-top: 0.5px solid var(--dsw-alias-border-l2);
 }
+
+.vlist {
+  position: relative;
+  width: 100%;
+}
+
+/* Fixed-height rows keep the window arithmetic exact; see billing-rows.ts. */
+.vrow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.vhead {
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.vhead:first-child {
+  border-top: 0;
+}

@@ -24,6 +24,7 @@ import {
   NearTokenTopupError, nearTokenCreateTopup, nearTokenTopupInfo, type NearTokenTopupInfo, type NearTokenTopupOrder,
 } from './topup.ts'
 import { readUsage, type MoneyFormat } from './usage.ts'
+import type { ReceiptData } from './session-billing.ts'
 
 /** How the site's confirmation page names this plugin. */
 const CLIENT_NAME = 'DSH 插件'
@@ -90,6 +91,28 @@ function num(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
+/**
+ * Read one settled usage record as the site returns it, from either the single
+ * or the batch endpoint.
+ * @returns the receipt, or `undefined` when the record carries no `quota`.
+ */
+function receiptOf(data: JsonObject | undefined): ReceiptData | undefined {
+  const quota = num(data?.quota)
+  if (quota === undefined) return undefined
+  const group = text(data?.group)
+  const groupRatio = num(data?.group_ratio)
+  const frtMs = num(data?.frt_ms)
+  const completionTokens = num(data?.completion_tokens)
+  const useTime = num(data?.use_time)
+  return {
+    quota,
+    ...(group !== undefined ? { group } : {}),
+    ...(groupRatio !== undefined && groupRatio > 0 ? { groupRatio } : {}),
+    ...(frtMs !== undefined && frtMs > 0 ? { frtMs } : {}),
+    ...(completionTokens !== undefined && completionTokens > 0 ? { completionTokens } : {}),
+    ...(useTime !== undefined && useTime > 0 ? { useTime } : {}),
+  }
+}
 /**
  * The money one quota amount is worth, in the site's display currency.
  * @param quota - the raw quota units.
@@ -282,14 +305,7 @@ export class NearTokenAccount {
    * Fetch one request's settled usage receipt from `/api/usage/token/request/:requestId`.
    * Also refreshes {@link balance} when the site includes `user_quota`.
    */
-  async receipt(key: string, requestId: string): Promise<{
-    readonly quota: number
-    readonly group?: string
-    readonly groupRatio?: number
-    readonly frtMs?: number
-    readonly completionTokens?: number
-    readonly useTime?: number
-  } | undefined> {
+  async receipt(key: string, requestId: string): Promise<ReceiptData | undefined> {
     const generation = this.generation
     try {
       const body = await callNewApiBody({
@@ -300,33 +316,61 @@ export class NearTokenAccount {
       })
       if (generation !== this.generation || body.success !== true) return undefined
       const data = asObject(body.data)
-      const info = await this.currencyInfo().catch(() => undefined)
-      if (generation !== this.generation) return undefined
-      const userQuota = asObject(data?.user_quota)
-      const remaining = num(userQuota?.total_available)
-      if (remaining !== undefined && info !== undefined) {
-        this.latestBalance = money(remaining, info)
-      }
-      const quota = num(data?.quota)
-      if (quota === undefined) return undefined
-      const group = text(data?.group)
-      const groupRatio = num(data?.group_ratio)
-      const frtMs = num(data?.frt_ms)
-      const completionTokens = num(data?.completion_tokens)
-      const useTime = num(data?.use_time)
-      return {
-        quota,
-        ...(group !== undefined ? { group } : {}),
-        ...(groupRatio !== undefined && groupRatio > 0 ? { groupRatio } : {}),
-        ...(frtMs !== undefined && frtMs > 0 ? { frtMs } : {}),
-        ...(completionTokens !== undefined && completionTokens > 0 ? { completionTokens } : {}),
-        ...(useTime !== undefined && useTime > 0 ? { useTime } : {}),
-      }
+      await this.noteRemaining(num(asObject(data?.user_quota)?.total_available), generation)
+      return receiptOf(data)
     } catch {
       return undefined
     }
   }
 
+  /**
+   * Fetch the receipts of many requests with one `POST /api/usage/token/requests`.
+   * Ids the site has not settled yet are absent from the result. Also refreshes
+   * {@link balance} when the site includes `user_quota`.
+   * @returns the receipts by request id; `'unsupported'` when the site has no
+   *   batch endpoint (the caller then reads them one by one); `undefined` when the
+   *   site could not be reached.
+   */
+  async receipts(key: string, requestIds: readonly string[]): Promise<ReadonlyMap<string, ReceiptData> | 'unsupported' | undefined> {
+    const generation = this.generation
+    let body: JsonObject
+    try {
+      body = await callNewApiBody({
+        baseURL: this.site.baseURL(),
+        path: '/api/usage/token/requests',
+        method: 'POST',
+        sessionToken: key,
+        body: { request_ids: requestIds },
+      })
+    } catch (error) {
+      return error instanceof NewApiError && error.code === 'NEW_API_UNREACHABLE' ? undefined : 'unsupported'
+    }
+    if (generation !== this.generation) return undefined
+    const data = asObject(body.data)
+    const items = data?.items
+    if (body.success !== true || !Array.isArray(items)) return 'unsupported'
+    const found = new Map<string, ReceiptData>()
+    for (const item of items) {
+      const entry = asObject(item)
+      const id = text(entry?.request_id)
+      const receipt = receiptOf(entry)
+      if (id !== undefined && receipt !== undefined) found.set(id, receipt)
+    }
+    await this.noteRemaining(num(asObject(data?.user_quota)?.total_available), generation)
+    return found
+  }
+
+  /**
+   * Take the balance a usage read or echo reports, in raw quota units.
+   * @param remaining - the site's `total_available`.
+   * @param generation - the credential generation the read belongs to; a newer one drops it.
+   */
+  async noteRemaining(remaining: number | undefined, generation: number = this.generation): Promise<void> {
+    if (remaining === undefined) return
+    const info = await this.currencyInfo().catch(() => undefined)
+    if (info === undefined || generation !== this.generation) return
+    this.latestBalance = money(remaining, info)
+  }
   /**
    * Read the site's top-up offer with the stored key.
    *
