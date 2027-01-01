@@ -177,8 +177,10 @@ export interface NearTokenModelMeta {
 }
 /** The `GET /neartoken/models` answer. */
 export interface NearTokenModelsState {
-    /** Every model the site offers, in catalog order. */
+    /** Every selectable chat model, in catalog order. */
     readonly models: readonly NearTokenModelEntry[];
+    /** Display-only vector metadata. These routes never enter the chat whitelist. */
+    readonly embeddings?: readonly Omit<NearTokenModelEntry, 'groups' | 'minRatio'>[];
     /** The stored whitelist; empty means no whitelist, so every model is shown. */
     readonly enabled: readonly string[];
     /** The stored per-model meta overrides; a model with no override carries no entry. */

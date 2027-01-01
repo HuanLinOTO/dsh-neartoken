@@ -39,6 +39,7 @@
 | `src/host/image-tool.ts` | `generate_image` 工具：选模型/分组、把图写进 attachment |
 | `src/host/image-settings.ts` | 生图设置读写与校验（模型必须是站点当前的生图模型，分组必须是该模型自己的分组） |
 | `src/client/` | 设置页、模型选择器、分组胶囊渲染 |
+| `nsh/index.nsh.tsx` | DSH NSH 的 App 和终端扩展入口，共用 Host 协议、账号状态和模型目录 |
 
 ## 使用
 
@@ -114,6 +115,16 @@ https://<site>/dsh/device?user_code=K7QM-3XPD&aff=<code>
 - 窗口上没有这个全局变量时，地址与以前完全一样（不带 `aff`）。
 - 已有进行中的授权时再点「连接」不会重启，沿用第一次的地址与其中的 `aff`。
 - 站点的 `/sign-in` 页本身没有注册入口：未登录用户从确认页被跳到这里后，只能登录或走第三方账号（首次登录会在站点上自动建号，`aff` 照样生效）；要密码注册就自己打开 `/sign-up?aff=<code>`（确认页已经把取值写进 localStorage，参数可省）。
+
+## DSH NSH 原生界面
+
+安装带签名扩展的 `dsh-neartoken` 后，在 DSH NSH 的插件管理页选择「安装本机扩展」，核对发布者、根公钥指纹与扩展 ID `io.github.huanlinoto.dsh-neartoken` 后确认。使用配对设备时，将此包安装在对应设备的当前 DSH profile。每台设备分别授权。
+
+- **桌面和手机** 在设置的模型提供商列表打开 NearToken，进行设备授权、查看余额和用量趋势、选择可用模型、设置端点、图像生成和 Spotlight。选择 NearToken 模型后，在会话模型菜单切换计费分组。
+- **终端** 输入 `/neartoken` 管理同一账号、模型和工具，按当前会话切换分组。
+- **模型目录** 由 Host 使用当前账号的计价目录，`GET /neartoken/models` 在有向量模型时附带 `embeddings` 元数据。这些行仅供查看，聊天选择器和白名单只使用原有的 `models`。
+
+扩展通过宿主访问当前设备的 DSH 接口。停用插件或切换设备时，客户端释放定时器、撤销界面注册并丢弃旧设备的在途结果。
 
 ## dsh-go 原生界面
 
@@ -361,3 +372,24 @@ pnpm run test       # vitest：account / pricing / adapter / model-caps / groups
 pnpm run typecheck  # 两个 face 分别检查（host 与 client 的 ctx.sessions 声明互相冲突，不能同 program）
 pnpm run build      # lib/index.js (host) + lib/client.js (client) + lib/types
 ```
+
+### 构建 DSH NSH 扩展
+
+使用 NSH CLI 0.11.1 和 [DSH NSH 扩展 SDK](https://github.com/hairyf/dsh-nsh/tree/main/packages/extensions)。开发时可从相邻的 `dsh-nsh` 仓库加载类型声明，运行时 API 由宿主提供。
+
+```sh
+bun add --no-save -d @dsh-nsh/extensions@file:../dsh-nsh/packages/extensions
+bun run check:nsh
+bun run test nsh/index.nsh.spec.ts src/host/whitelist.spec.ts
+```
+
+发行者按[签名与安装指南](https://github.com/hairyf/dsh-nsh/blob/main/docs/extensions.md#签名与安装)为以上扩展 ID 签发证书，密钥保存在仓库外。每次发布同步 `nsh.json` 与 `package.json` 版本，递增 `nsh.json` 的整数 `build` 后执行以下命令。
+
+```sh
+cp ../neartoken-keys/root.pub ./root.pub
+bun run build:nsh --key ../neartoken-keys/release.secret --cert ../neartoken-keys/release.cert
+bun run verify:nsh
+bun pm pack --dry-run
+```
+
+Release 工作流直接发布已提交的文件。发布带原生界面的版本时，请将 `nsh.json`、`root.pub`、`index.nshpkg` 和 `lib/` 一起提交，只分发公钥及已签名产物。

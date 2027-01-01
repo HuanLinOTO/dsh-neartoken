@@ -654,7 +654,7 @@ export function apply(ctx: Context, config: Options): void {
   const whitelist = new NearTokenWhitelist({
     enabled: () => config.enabledModels.get(),
     meta: () => config.modelMeta.get(),
-    routes: () => provider.catalog(),
+    routes: () => provider.fullCatalog(),
     // The id of this plugin's own row: the bundle patch inserts it under this
     // name, and Settings addresses configuration by that row id.
     entryId: SETTINGS_NS,
