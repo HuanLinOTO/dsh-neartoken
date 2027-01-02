@@ -25,11 +25,13 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "lib/",
+    "lib/*.js",
+    "lib/*.js.map",
+    "lib/types/",
     "cordis.patch.yml",
     "nsh.json",
     "root.pub",
-    "index.nshpkg"
+    "/index.nshpkg"
   ],
   "dshGo": {
     "v": 1,
@@ -110,8 +112,10 @@
     "build": "tsc -p tsconfig.build-host.json && tsc -p tsconfig.build-client.json && tsdown",
     "bundle": "tsdown",
     "check:nsh": "nsh check .",
-    "build:nsh": "nsh publish . --extension --host dev.dshnsh.app --api 1.0 -o index.nshpkg",
-    "verify:nsh": "nsh verify index.nshpkg --root root.pub",
+    "build:nsh": "node scripts/nsh-package.mjs build",
+    "verify:nsh": "node scripts/nsh-package.mjs verify",
+    "prepack": "node scripts/nsh-package.mjs stage",
+    "postpack": "node scripts/nsh-package.mjs clean",
     "watch": "tsdown --watch",
     "typecheck": "tsc -p tsconfig.host.json --noEmit && tsc -p tsconfig.client.json --noEmit",
     "test": "vitest run"

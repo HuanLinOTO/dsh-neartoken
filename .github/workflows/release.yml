@@ -30,7 +30,25 @@ jobs:
           v="$(node -p "require('./package.json').version")"
           test "v$v" = "${GITHUB_REF_NAME}" || { echo "tag $GITHUB_REF_NAME != package.json v$v"; exit 1; }
           test -f lib/index.js || { echo 'lib/ is missing; build locally and commit it first'; exit 1; }
-      - run: npm publish --provenance --access public --loglevel verbose
+      - name: Install the pinned NSH verifier
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o nsh.tar.gz https://github.com/longbridge/nsh/releases/download/v0.11.1/nsh-linux-x86_64.tar.gz
+          echo '2458511b198e31e2c561a5ca4ac34bc84d0f4bcf3359eff6980d3c23385087b5  nsh.tar.gz' | sha256sum -c -
+          tar -xf nsh.tar.gz
+          echo "$RUNNER_TEMP/nsh/bin" >> "$GITHUB_PATH"
+      - name: Verify the exact npm tarball before publication
+        run: |
+          npm pack
+          archive="dsh-neartoken-${GITHUB_REF_NAME#v}.tgz"
+          tar -tzf "$archive" > "$RUNNER_TEMP/files.txt"
+          test "$(grep -E '\.nshpkg$' "$RUNNER_TEMP/files.txt")" = package/index.nshpkg
+          for file in root.pub nsh.json lib/index.js lib/client.js; do
+            tar -xOzf "$archive" "package/$file" | cmp - "$file"
+          done
+          tar -xOzf "$archive" package/index.nshpkg | cmp - lib/index.nshpkg
+          echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
+      - run: npm publish "$ARCHIVE" --provenance --access public --loglevel verbose
         env:
           npm_config_loglevel: verbose
       - uses: softprops/action-gh-release@v2
