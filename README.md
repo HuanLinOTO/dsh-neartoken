@@ -383,15 +383,14 @@ bun run check:nsh
 bun run test nsh/index.nsh.spec.ts src/host/whitelist.spec.ts
 ```
 
-发行者按[签名与安装指南](https://github.com/hairyf/dsh-nsh/blob/main/docs/extensions.md#签名与安装)为 `io.github.huanlinoto.dsh-neartoken` 签发证书，私钥和证书保存在仓库外。每次发布先构建 Host 和 Web，再同步 `nsh.json` 与 `package.json` 版本，递增 `nsh.json` 的整数 `build`。若根目录有旧版手动签名的 `index.nshpkg`，请先移出项目。
+发行者按[签名与安装指南](https://github.com/hairyf/dsh-nsh/blob/main/docs/extensions.md#签名与安装)为 `io.github.huanlinoto.dsh-neartoken` 签发证书，私钥和证书保存在仓库外。每次发布先构建 Host 和 Web，再同步 `nsh.json` 与 `package.json` 版本，递增 `nsh.json` 的整数 `build`。将根公钥文件中单行 Base64 内容填入 `package.json` 的 `dshNsh.root`。该字段留空时，构建和发布检查会报错。
 
 ```sh
-cp ../neartoken-keys/root.pub ./root.pub
 bun run build:nsh --key ../neartoken-keys/release.secret --cert ../neartoken-keys/release.cert
 bun run verify:nsh
 npm pack
 ```
 
-`build:nsh` 签名并验签后写入 `lib/index.nshpkg`。请将它与 `root.pub`、`nsh.json` 及其余 `lib/` 预构建产物一起提交。打包前会核对签名、扩展 ID、宿主、API、版本和构建号。npm 包仅在根目录放一份 `index.nshpkg`，供宿主与 `root.pub` 和 `nsh.json` 一起读取。打包结束自动移除临时副本。
+`build:nsh` 签名并验签后写入 `lib/index.nshpkg`。请将它与 `package.json`、`nsh.json` 及其余 `lib/` 预构建产物一起提交。宿主从 `dshNsh.extension` 读取签名包路径，从 `dshNsh.root` 读取根公钥。发布时核对签名、扩展 ID、宿主、API、版本和构建号。
 
 Release 工作流直接使用已提交的构建产物，校验 npm 压缩包内容后通过 OIDC 发布同一份文件。缺公钥、缺签名包、验签失败或版本不匹配时会停止发布。

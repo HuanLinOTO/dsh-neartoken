@@ -39,14 +39,14 @@ jobs:
           echo "$RUNNER_TEMP/nsh/bin" >> "$GITHUB_PATH"
       - name: Verify the exact npm tarball before publication
         run: |
+          node scripts/nsh-package.mjs verify
           npm pack
           archive="dsh-neartoken-${GITHUB_REF_NAME#v}.tgz"
           tar -tzf "$archive" > "$RUNNER_TEMP/files.txt"
-          test "$(grep -E '\.nshpkg$' "$RUNNER_TEMP/files.txt")" = package/index.nshpkg
-          for file in root.pub nsh.json lib/index.js lib/client.js; do
+          test "$(grep -E '\.nshpkg$' "$RUNNER_TEMP/files.txt")" = package/lib/index.nshpkg
+          for file in package.json nsh.json lib/index.js lib/client.js lib/index.nshpkg; do
             tar -xOzf "$archive" "package/$file" | cmp - "$file"
           done
-          tar -xOzf "$archive" package/index.nshpkg | cmp - lib/index.nshpkg
           echo "ARCHIVE=$archive" >> "$GITHUB_ENV"
       - run: npm publish "$ARCHIVE" --provenance --access public --loglevel verbose
         env:
