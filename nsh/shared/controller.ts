@@ -293,6 +293,7 @@ export function controller(ctx: ExtensionContext) {
       return {
         id: item.model,
         name: item.model,
+        billingGroups: item.groups,
         capability: capability(item.model, pictures.has(item.model)),
         input,
         contextWindow,
@@ -346,6 +347,19 @@ export function controller(ctx: ExtensionContext) {
       };
     },
     models: catalog,
+    currentBillingGroup({ sessionId, model }) {
+      const current = group.value();
+      if (active() && connected() && current?.session === sessionId && current.model === model)
+        return current.group;
+    },
+    async selectBillingGroup({ sessionId, model, group: name }) {
+      const entry = models.value()?.models.find((item) => item.model === model);
+      if (!active() || !connected() || !entry?.groups?.some((item) => item.group === name))
+        throw invalidData();
+      // The host replays a draft choice with the new session ID before its first send.
+      if (sessionId === null) return;
+      await saveGroup({ session: sessionId, model }, name);
+    },
     modelsBusy: models.busy,
     modelsError: models.error,
     saveModels,
@@ -369,16 +383,37 @@ export function controller(ctx: ExtensionContext) {
     group.clear();
     void group.run(() => read("group", selected));
   }
+  async function saveGroup(selected: { session: string; model: string }, name: string) {
+    const previous = group.value();
+    if (previous?.session === selected.session && previous.model === selected.model) {
+      const result = await group.run(async () => {
+        await post("group", { ...selected, group: name });
+        return { ...previous, group: name, chosen: true };
+      });
+      if (!result) throw Error(group.error() || t("无法切换分组。", "Could not switch group."));
+      return;
+    }
+    const site = account.value()?.baseURL;
+    await post("group", { ...selected, group: name });
+    if (!active() || !connected() || site !== account.value()?.baseURL) throw invalidData();
+    // An in-flight read can still describe the choice before this write.
+    const current = route();
+    if (current?.session === selected.session && current.model === selected.model) {
+      group.clear();
+      loadGroup();
+    }
+  }
   async function selectGroup(name: string) {
     const selected = route();
     const previous = group.value();
     if (!selected || selected.session !== previous?.session || selected.model !== previous.model)
       return;
-    const result = await group.run(async () => {
-      await post("group", { ...selected, group: name });
-      return { ...previous, group: name };
-    });
-    return !!result && selected.session === route()?.session && selected.model === route()?.model;
+    try {
+      await saveGroup(selected, name);
+      return selected.session === route()?.session && selected.model === route()?.model;
+    } catch {
+      return false;
+    }
   }
   function saveLink(patch: LinkPatch) {
     return link.save(patch);

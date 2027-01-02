@@ -32,7 +32,7 @@ function mount(idiom: string) {
       case '/neartoken/images': return { models: [], selection: {} }
       case '/neartoken/spotlight': return { models: [] }
       case '/neartoken/models': return {
-        models: [{ model: 'a' }, { model: 'b' }],
+        models: [{ model: 'a', groups: [{ group: 'default' }, { group: '[低价] A', ratio: '0.4x' }] }, { model: 'b' }],
         enabled: [],
         embeddings: [{ model: 'vector', contextWindow: 4096 }],
       }
@@ -50,6 +50,7 @@ function mount(idiom: string) {
     isActive: () => true,
     store: {
       deviceScope: () => 'device', engineReady: () => true,
+      activeSessionId: () => 'chat',
       settings: () => ({ lang: 'en' }),
     },
     effect(start: () => () => void) { cleanup.push(start()) },
@@ -80,6 +81,34 @@ it('mounts native provider and group slots and never submits embeddings to the w
   }
   expect(state.catalog()).toEqual([])
   expect(state.active()).toBe(false)
+})
+
+it('keeps billing groups on a bare model and commits a draft choice only with its session', async () => {
+  const { stop, request, state, refresh } = mount('desktop')
+  try {
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce())
+    const { provider } = state
+    expect(provider.models?.()[0]).toMatchObject({
+      id: 'a', billingGroups: [{ group: 'default' }, { group: '[低价] A', ratio: '0.4x' }],
+    })
+    const selection = { model: 'a', group: '[低价] A' }
+    const session = { sessionId: 'chat', model: 'a' }
+    await provider.selectBillingGroup!({ sessionId: null, ...selection })
+    expect(request).not.toHaveBeenCalledWith('/neartoken/group', expect.anything())
+    await provider.selectBillingGroup!({ sessionId: 'new', ...selection })
+    expect(request).toHaveBeenCalledWith('/neartoken/group', { method: 'POST', body: { session: 'new', ...selection } })
+    state.group.value.set({ session: 'chat', model: 'a', group: 'default', chosen: false, groups: ['default', '[低价] A'], ratios: {} })
+    request.mockRejectedValueOnce(Error('unavailable'))
+    await expect(provider.selectBillingGroup!({ ...session, ...selection })).rejects.toThrow('unavailable')
+    expect(provider.currentBillingGroup!(session)).toBe('default')
+    await provider.selectBillingGroup!({ ...session, ...selection })
+    expect(provider.currentBillingGroup!(session)).toBe('[低价] A')
+    expect(provider.currentBillingGroup!({ ...session, sessionId: 'other' })).toBeUndefined()
+    await expect(provider.selectBillingGroup!({ ...session, group: 'missing' })).rejects.toThrow()
+  } finally {
+    stop()
+  }
+  expect(state.provider.currentBillingGroup!({ sessionId: 'chat', model: 'a' })).toBeUndefined()
 })
 
 it('opens the same provider from the terminal command and exposes vectors without actions', async () => {
