@@ -1,0 +1,7 @@
+{
+  "id": "io.github.huanlinoto.dsh-neartoken",
+  "name": "NearToken",
+  "version": "0.34.1",
+  "build": 1,
+  "entry": "nsh/index.nsh.tsx"
+}

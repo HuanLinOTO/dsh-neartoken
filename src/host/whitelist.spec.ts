@@ -140,10 +140,35 @@ describe('parseMeta', () => {
 })
 
 describe('NearTokenWhitelist', () => {
+  it('keeps vectors read-only and distinct from routes advertised for chat', async () => {
+    const whitelist = new NearTokenWhitelist({
+      routes: async () => [
+        ...ROUTES,
+        { ...ROUTES[0]!, model: 'vector', endpoints: ['embeddings'], contextWindow: 1024 },
+        { ...ROUTES[1]!, model: 'vector', endpoints: ['embeddings'], input: ['text'] },
+        { ...ROUTES[0]!, model: 'gemini-embedding-2', endpoints: ['openai'] },
+        { ...ROUTES[0]!, model: 'glm-5.3', endpoints: ['embedding'] },
+        { ...ROUTES[0]!, model: 'movie', endpoints: ['video-generation'] },
+      ],
+      enabled: () => ['glm-5.3'],
+      meta: () => ({}),
+      entryId: 'ui-neartoken-provider',
+      settings: () => undefined,
+    })
+    const state = await whitelist.state()
+    expect(state.models).toEqual(summarizeModels(ROUTES))
+    expect(state.enabled).toEqual(['glm-5.3'])
+    expect(state.embeddings).toEqual([
+      { model: 'vector', contextWindow: 1024, input: ['text'] },
+      { model: 'gemini-embedding-2' },
+    ])
+  })
+
   it('reports every model beside the stored list', async () => {
     const { whitelist } = whitelistOver(['grok-4.6'])
     const state = await whitelist.state()
     expect(state.enabled).toEqual(['grok-4.6'])
+    expect(state).not.toHaveProperty('embeddings')
     expect(state.models.map(entry => entry.model)).toEqual(['grok-4.6', 'glm-5.3'])
   })
 

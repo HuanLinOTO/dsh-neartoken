@@ -16,6 +16,7 @@
  */
 import type { NearTokenModelEntry, NearTokenModelMeta, NearTokenModelsState } from '../protocol.ts'
 import type { NearTokenRoute } from './pricing.ts'
+import { isChatOffering } from './model-caps.ts'
 
 /** Longest model name a save may carry, in characters. */
 const MAX_MODEL_NAME = 200
@@ -189,8 +190,17 @@ export class NearTokenWhitelist {
    * @returns every model the site offers, plus the list and meta the user kept.
    */
   async state(): Promise<NearTokenModelsState> {
+    const routes = await this.deps.routes()
+    const models = summarizeModels(routes.filter(route => isChatOffering(route.model, route.endpoints)))
+    const selectable = new Set(models.map(entry => entry.model))
+    const vectors = routes.filter(({ model, endpoints }) => !selectable.has(model)
+      && (endpoints?.includes('embeddings') || endpoints?.includes('embedding') || /embedding/i.test(model)))
+    const embeddings = summarizeModels(vectors).map(({ model, contextWindow, maxTokens, input }) => ({
+      model, contextWindow, maxTokens, input,
+    }))
     return {
-      models: summarizeModels(await this.deps.routes()),
+      models,
+      ...embeddings.length ? { embeddings } : {},
       enabled: [...this.deps.enabled()],
       meta: { ...this.deps.meta() },
     }
